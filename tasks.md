@@ -24,7 +24,7 @@
   * **Verifikasi:** Aplikasi dapat diakses di browser lokal Laragon dan `php artisan migrate` berjalan tanpa error.
   * **Git Commit:** `chore: initialize laravel project, packages, and laragon env`
 
-- [ ] **Task 1.2: Desain & Migrasi Skema Database Inti (Master, EAV Bulanan, Triwulanan, & KUSUKA Cache)**
+- [x] **Task 1.2: Desain & Migrasi Skema Database Inti (Master, EAV Bulanan, Triwulanan, & KUSUKA Cache)**
   * Buat migrasi tabel master & akses:
     * `satkers` (`id`, `kode` [`PUSLUH`, `PUSLAT`, `PUSDIK`, `PUSSS`], `nama`, `timestamps`)
     * `users` (`id`, `satker_id` nullable, `name`, `email`, `password`, `role` [`admin`, `pusat`, `viewer`], `is_active`, `timestamps`)
