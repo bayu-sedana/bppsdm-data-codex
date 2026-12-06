@@ -65,7 +65,7 @@
   * **Verifikasi:** Admin dapat menambah, mengubah, dan menonaktifkan user web maupun klien API eksternal.
   * **Git Commit:** `feat(admin): add web user management and outbound api client management`
 
-- [ ] **Task 2.3: Fitur Update Master Wilayah (`desa.csv`) & Service Validasi Berjenjang**
+- [x] **Task 2.3: Fitur Update Master Wilayah (`desa.csv`) & Service Validasi Berjenjang**
   * Buat menu Admin untuk mengunggah file `desa.csv` baru yang memperbarui isi tabel `master_wilayahs` secara transaksional.
   * Buat service class `WilayahValidatorService` dengan aturan:
     * Nilai wilayah dikonversi ke huruf besar semua (`UPPERCASE`).

@@ -33,7 +33,7 @@
                     <p class="px-3 text-[11px] font-bold uppercase tracking-[0.18em] text-cyan-100/45">Administrasi</p>
                     <div class="mt-2 space-y-1">
                         <a href="{{ route('admin.users.index') }}" class="nav-link"><span>◎</span> Pengguna & Klien API</a>
-                        <a href="#" class="nav-link"><span>⌖</span> Master Wilayah</a>
+                        <a href="{{ route('admin.wilayah.index') }}" class="nav-link"><span>⌖</span> Master Wilayah</a>
                         <a href="#" class="nav-link"><span>▣</span> Template Data</a>
                         <a href="#" class="nav-link"><span>◷</span> Jadwal Bulanan</a>
                     </div>

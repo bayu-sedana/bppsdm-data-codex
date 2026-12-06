@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Admin\ApiClientController;
+use App\Http\Controllers\Admin\MasterWilayahController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\DashboardController;
@@ -24,5 +25,7 @@ Route::middleware('auth')->group(function () {
     Route::prefix('admin')->name('admin.')->middleware('role:admin')->group(function () {
         Route::resource('users', UserController::class)->except('show');
         Route::resource('api-clients', ApiClientController::class)->except('show')->parameters(['api-clients' => 'apiClient']);
+        Route::get('wilayah', [MasterWilayahController::class, 'index'])->name('wilayah.index');
+        Route::post('wilayah', [MasterWilayahController::class, 'update'])->name('wilayah.update');
     });
 });
