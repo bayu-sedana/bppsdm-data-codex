@@ -1,5 +1,7 @@
 <?php
 
+use App\Http\Controllers\Admin\ApiClientController;
+use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\DashboardController;
 use Illuminate\Support\Facades\Route;
@@ -18,4 +20,9 @@ Route::middleware('auth')->group(function () {
     Route::view('/admin-area', 'role-check', ['area' => 'Admin'])->middleware('role:admin')->name('admin.area');
     Route::view('/pusat-area', 'role-check', ['area' => 'Pusat'])->middleware('role:pusat')->name('pusat.area');
     Route::view('/viewer-area', 'role-check', ['area' => 'Viewer'])->middleware('role:viewer')->name('viewer.area');
+
+    Route::prefix('admin')->name('admin.')->middleware('role:admin')->group(function () {
+        Route::resource('users', UserController::class)->except('show');
+        Route::resource('api-clients', ApiClientController::class)->except('show')->parameters(['api-clients' => 'apiClient']);
+    });
 });

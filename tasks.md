@@ -59,7 +59,7 @@
   * **Verifikasi:** Login menggunakan akun `Admin`, `Pusat`, dan `Viewer` menampilkan menu serta hak akses rute yang sesuai.
   * **Git Commit:** `feat(auth): implement web authentication, role middleware, and base ui layout`
 
-- [ ] **Task 2.2: Manajemen Akun User Web & Klien Outbound API (Khusus Admin)**
+- [x] **Task 2.2: Manajemen Akun User Web & Klien Outbound API (Khusus Admin)**
   * Buat halaman CRUD bagi `Admin` untuk mengelola akun pengguna web (`Admin`, `Pusat` + pilihan satker, `Viewer`).
   * Buat halaman CRUD bagi `Admin` untuk mengelola akun klien API eksternal (`client_name`, `username`, `password`, status aktif).
   * **Verifikasi:** Admin dapat menambah, mengubah, dan menonaktifkan user web maupun klien API eksternal.

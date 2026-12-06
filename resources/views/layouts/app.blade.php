@@ -32,7 +32,7 @@
                 <div>
                     <p class="px-3 text-[11px] font-bold uppercase tracking-[0.18em] text-cyan-100/45">Administrasi</p>
                     <div class="mt-2 space-y-1">
-                        <a href="{{ route('admin.area') }}" class="nav-link"><span>◎</span> Pengguna & Klien API</a>
+                        <a href="{{ route('admin.users.index') }}" class="nav-link"><span>◎</span> Pengguna & Klien API</a>
                         <a href="#" class="nav-link"><span>⌖</span> Master Wilayah</a>
                         <a href="#" class="nav-link"><span>▣</span> Template Data</a>
                         <a href="#" class="nav-link"><span>◷</span> Jadwal Bulanan</a>
@@ -82,6 +82,9 @@
         <main class="p-4 sm:p-6 lg:p-8">
             @if(session('success'))
                 <div class="mb-6 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{{ session('success') }}</div>
+            @endif
+            @if($errors->has('user'))
+                <div class="mb-6 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{{ $errors->first('user') }}</div>
             @endif
             @yield('content')
         </main>
