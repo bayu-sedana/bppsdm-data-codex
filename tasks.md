@@ -43,7 +43,7 @@
   * **Verifikasi:** Jalankan `php artisan migrate:fresh` tanpa error dan periksa struktur seluruh tabel di MySQL Laragon.
   * **Git Commit:** `feat(db): create complete relational schema for eav monthly, quarterly, wilayah, and kusuka cache`
 
-- [ ] **Task 1.3: Seeder Data Awal (Satker, Akun Default, & Import Awal `desa.csv`)**
+- [x] **Task 1.3: Seeder Data Awal (Satker, Akun Default, & Import Awal `desa.csv`)**
   * Buat seeder untuk 4 satker (`PUSLUH`, `PUSLAT`, `PUSDIK`, `PUSSS`) dan akun user awal untuk masing-masing role (`admin`, user `pusat` untuk tiap satker, dan `viewer`).
   * Buat Artisan Command / Seeder untuk mengimpor file `desa.csv` ke tabel `master_wilayahs` dengan konversi huruf kapital (`UPPER(TRIM(...))`) menggunakan batch insert.
   * **Verifikasi:** Jalankan `php artisan db:seed` dan pastikan seluruh data referensi wilayah dari `desa.csv` masuk ke `master_wilayahs`.
