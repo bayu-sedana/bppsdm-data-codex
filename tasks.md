@@ -78,7 +78,7 @@
 
 ## Fase 3: Manajemen Template & Jadwal Bulanan (Admin)
 
-- [ ] **Task 3.1: Parser & Upload Template Excel Bulanan (Multi-Sheet) oleh Admin**
+- [x] **Task 3.1: Parser & Upload Template Excel Bulanan (Multi-Sheet) oleh Admin**
   * Buat halaman Admin untuk mengunggah template Excel bulanan per Satker (`PUSLUH`, `PUSLAT`, `PUSDIK`, `PUSSS`).
   * Implementasikan parser yang:
     * Mengabaikan *sheet* pertama (`Daftar Isi`) serta *hidden sheet* `__META` dan `__LOOKUP`.
