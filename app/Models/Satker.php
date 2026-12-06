@@ -18,4 +18,9 @@ class Satker extends Model
     {
         return $this->hasMany(MonthlyTemplate::class);
     }
+
+    public function quarterlyTemplates(): HasMany
+    {
+        return $this->hasMany(QuarterlyTemplate::class);
+    }
 }

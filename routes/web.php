@@ -3,6 +3,7 @@
 use App\Http\Controllers\Admin\ApiClientController;
 use App\Http\Controllers\Admin\MasterWilayahController;
 use App\Http\Controllers\Admin\MonthlyTemplateController;
+use App\Http\Controllers\Admin\QuarterlyTemplateController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\DashboardController;
@@ -30,5 +31,7 @@ Route::middleware('auth')->group(function () {
         Route::post('wilayah', [MasterWilayahController::class, 'update'])->name('wilayah.update');
         Route::get('templates/monthly', [MonthlyTemplateController::class, 'index'])->name('templates.monthly.index');
         Route::post('templates/monthly', [MonthlyTemplateController::class, 'store'])->name('templates.monthly.store');
+        Route::get('templates/quarterly', [QuarterlyTemplateController::class, 'index'])->name('templates.quarterly.index');
+        Route::post('templates/quarterly', [QuarterlyTemplateController::class, 'store'])->name('templates.quarterly.store');
     });
 });

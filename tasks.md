@@ -88,7 +88,7 @@
   * **Verifikasi:** Upload keempat file template bulanan (`Pusdik`, `Pusluh`, `Puslat`, `Pusss`) dan periksa hasil ekstraksi sheet, kolom, serta nilai referensi di database.
   * **Git Commit:** `feat(template-bulanan): implement admin upload and parser for multi-sheet monthly templates`
 
-- [ ] **Task 3.2: Parser & Upload Template Excel Triwulanan (Single-Sheet) oleh Admin**
+- [x] **Task 3.2: Parser & Upload Template Excel Triwulanan (Single-Sheet) oleh Admin**
   * Buat halaman Admin untuk mengunggah template Excel triwulanan per Satker (`PUSLUH` → `KELOMPOK_DISULUH`, `PUSLAT` → `MASYARAKAT_DILATIH`, `PUSDIK` → `PESERTA_DIDIK`, serta mendukung template baru untuk `PUSSS`).
   * Implementasikan parser yang memisahkan Tabel Data (kiri) dan Tabel Source (kanan) berdasarkan pemisah **1 kolom kosong**, memetakan nama kolom baku sesuai PRD, dan menyimpan nilai referensi Tabel Source ke database.
   * **Verifikasi:** Upload ketiga file template triwulanan dan pastikan struktur serta referensi source tersimpan dengan benar di database.

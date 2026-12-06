@@ -8,6 +8,11 @@
     <p class="mt-1 text-sm text-slate-500">Kelola struktur kolom dan referensi validasi untuk setiap satker.</p>
 </div>
 
+<nav class="mb-6 flex gap-2" aria-label="Jenis template">
+    <a href="{{ route('admin.templates.monthly.index') }}" class="btn-primary">Bulanan</a>
+    <a href="{{ route('admin.templates.quarterly.index') }}" class="btn-secondary">Triwulanan</a>
+</nav>
+
 <section class="grid gap-6 xl:grid-cols-[.72fr_1.28fr]">
     <form method="POST" action="{{ route('admin.templates.monthly.store') }}" enctype="multipart/form-data" class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
         @csrf
