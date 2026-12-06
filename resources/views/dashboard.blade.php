@@ -1,0 +1,57 @@
+@extends('layouts.app')
+
+@section('title', 'Dashboard')
+@section('page-title', 'Dashboard')
+
+@section('content')
+<section class="overflow-hidden rounded-3xl bg-gradient-to-r from-[#0a5060] to-[#0b3546] px-6 py-8 text-white shadow-xl shadow-cyan-950/10 sm:px-8">
+    <div class="flex flex-col justify-between gap-6 sm:flex-row sm:items-end">
+        <div>
+            <p class="text-sm font-semibold text-teal-200">{{ now()->translatedFormat('l, d F Y') }}</p>
+            <h2 class="mt-2 text-3xl font-bold tracking-tight">Halo, {{ str($user->name)->before(' ') }}.</h2>
+            <p class="mt-3 max-w-xl text-sm leading-6 text-cyan-50/70">Pantau alur data periodik dan tindak lanjuti proses yang memerlukan perhatian dari satu dashboard.</p>
+        </div>
+        <div class="rounded-2xl border border-white/10 bg-white/10 px-4 py-3 backdrop-blur-sm">
+            <p class="text-xs uppercase tracking-widest text-cyan-100/60">Ruang akses</p>
+            <p class="mt-1 font-bold">{{ strtoupper($user->role) }}{{ $user->satker ? ' · '.$user->satker->kode : '' }}</p>
+        </div>
+    </div>
+</section>
+
+<section class="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+    @foreach([
+        ['label' => 'Satker terjangkau', 'value' => $stats['satkers'], 'accent' => 'bg-cyan-50 text-cyan-700', 'icon' => '⌂'],
+        ['label' => 'Referensi wilayah', 'value' => number_format($stats['wilayahs'], 0, ',', '.'), 'accent' => 'bg-emerald-50 text-emerald-700', 'icon' => '⌖'],
+        ['label' => 'Proses bulanan', 'value' => $stats['monthly'], 'accent' => 'bg-amber-50 text-amber-700', 'icon' => '▤'],
+        ['label' => 'Proses triwulanan', 'value' => $stats['quarterly'], 'accent' => 'bg-violet-50 text-violet-700', 'icon' => '▥'],
+    ] as $stat)
+        <article class="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm">
+            <div class="flex items-start justify-between">
+                <div><p class="text-sm font-medium text-slate-500">{{ $stat['label'] }}</p><p class="mt-2 text-3xl font-bold tracking-tight">{{ $stat['value'] }}</p></div>
+                <span class="grid size-10 place-items-center rounded-xl {{ $stat['accent'] }}">{{ $stat['icon'] }}</span>
+            </div>
+        </article>
+    @endforeach
+</section>
+
+<section class="mt-6 grid gap-6 xl:grid-cols-[1.4fr_.6fr]">
+    <article class="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm">
+        <div class="flex items-center justify-between"><div><h3 class="font-bold">Alur kerja utama</h3><p class="mt-1 text-sm text-slate-500">Akses cepat berdasarkan kewenangan akun Anda.</p></div><span class="rounded-full bg-teal-50 px-3 py-1 text-xs font-bold text-teal-700">{{ strtoupper($user->role) }}</span></div>
+        <div class="mt-6 grid gap-3 sm:grid-cols-2">
+            <a href="#" class="group rounded-2xl border border-slate-200 p-4 transition hover:border-teal-300 hover:bg-teal-50/40"><p class="font-semibold">Data Bulanan</p><p class="mt-1 text-sm leading-5 text-slate-500">Telusuri rekap data setiap satker dan periode.</p></a>
+            @if($user->role !== 'viewer')<a href="#" class="group rounded-2xl border border-slate-200 p-4 transition hover:border-teal-300 hover:bg-teal-50/40"><p class="font-semibold">Data Triwulanan</p><p class="mt-1 text-sm leading-5 text-slate-500">Kelola BNBA dan hasil enrichment KUSUKA.</p></a>@endif
+            @if($user->role === 'admin')<a href="{{ route('admin.area') }}" class="group rounded-2xl border border-slate-200 p-4 transition hover:border-teal-300 hover:bg-teal-50/40"><p class="font-semibold">Administrasi</p><p class="mt-1 text-sm leading-5 text-slate-500">Kelola akun, klien API, template, dan jadwal.</p></a>@endif
+            @if($user->role === 'pusat')<a href="{{ route('pusat.area') }}" class="group rounded-2xl border border-slate-200 p-4 transition hover:border-teal-300 hover:bg-teal-50/40"><p class="font-semibold">Unggah Data</p><p class="mt-1 text-sm leading-5 text-slate-500">Kirim data milik {{ $user->satker?->kode }} untuk diproses.</p></a>@endif
+        </div>
+    </article>
+
+    <article class="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm">
+        <h3 class="font-bold">Status sistem</h3>
+        <div class="mt-5 space-y-4">
+            @foreach([['Database MySQL', 'Terhubung'], ['Queue import', 'Siap'], ['Master wilayah', 'Tersedia']] as [$label, $status])
+                <div class="flex items-center justify-between gap-4"><span class="text-sm text-slate-600">{{ $label }}</span><span class="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-700">{{ $status }}</span></div>
+            @endforeach
+        </div>
+    </article>
+</section>
+@endsection

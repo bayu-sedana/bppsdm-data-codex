@@ -53,7 +53,7 @@
 
 ## Fase 2: Autentikasi, RBAC, & Master Wilayah
 
-- [ ] **Task 2.1: Sistem Login Web, Layout UI, & Middleware Role (RBAC)**
+- [x] **Task 2.1: Sistem Login Web, Layout UI, & Middleware Role (RBAC)**
   * Buat halaman login web dan layout utama aplikasi (menggunakan Tailwind CSS) dengan menu navigasi dinamis berdasarkan role (`Admin`, `Pusat`, `Viewer`).
   * Buat middleware pembatasan akses (`role:admin`, `role:pusat`, `role:viewer`) dan pastikan user `Pusat` terisolasi hanya pada `satker_id` miliknya.
   * **Verifikasi:** Login menggunakan akun `Admin`, `Pusat`, dan `Viewer` menampilkan menu serta hak akses rute yang sesuai.
