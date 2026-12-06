@@ -103,7 +103,7 @@
 
 ## Fase 4: Alur Download Template & Background Import Data Bulanan (Pusat)
 
-- [ ] **Task 4.1: Generator Dinamis Download Template Excel Bulanan untuk User Pusat**
+- [x] **Task 4.1: Generator Dinamis Download Template Excel Bulanan untuk User Pusat**
   * Buat fitur bagi user `Pusat` untuk mengunduh template bulanan bulan berjalan (tersedia mulai tanggal 1 setiap bulan sesuai jadwal aktif).
   * Sistem men-generate file `.xlsx` dari versi template aktif terbaru milik satker terkait: mengisi **baris ke-2** dengan periode bulan berjalan, menyertakan Tabel Source terbaru di kanan, dan menyematkan **Excel Data Validation Dropdown** pada kolom referensi di Tabel Data kiri.
   * **Verifikasi:** Download file hasil generate sebagai user Pusat, buka di Microsoft Excel, dan pastikan dropdown pilihan berfungsi serta baris periode sesuai bulan berjalan.

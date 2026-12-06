@@ -8,6 +8,7 @@ use App\Http\Controllers\Admin\QuarterlyTemplateController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\Pusat\MonthlyTemplateDownloadController;
 use Illuminate\Support\Facades\Route;
 
 Route::redirect('/', '/dashboard');
@@ -36,5 +37,10 @@ Route::middleware('auth')->group(function () {
         Route::post('templates/quarterly', [QuarterlyTemplateController::class, 'store'])->name('templates.quarterly.store');
         Route::get('monthly-schedule', [MonthlyScheduleController::class, 'index'])->name('monthly-schedule.index');
         Route::post('monthly-schedule/{monthlyPeriod}/extend', [MonthlyScheduleController::class, 'extend'])->name('monthly-schedule.extend');
+    });
+
+    Route::prefix('pusat')->name('pusat.')->middleware('role:pusat')->group(function () {
+        Route::get('monthly-template', [MonthlyTemplateDownloadController::class, 'index'])->name('monthly-template.index');
+        Route::get('monthly-template/download', [MonthlyTemplateDownloadController::class, 'download'])->name('monthly-template.download');
     });
 });
