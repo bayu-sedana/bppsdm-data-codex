@@ -35,7 +35,7 @@
                         <a href="{{ route('admin.users.index') }}" class="nav-link"><span>◎</span> Pengguna & Klien API</a>
                         <a href="{{ route('admin.wilayah.index') }}" class="nav-link"><span>⌖</span> Master Wilayah</a>
                         <a href="{{ route('admin.templates.monthly.index') }}" class="nav-link"><span>▣</span> Template Data</a>
-                        <a href="#" class="nav-link"><span>◷</span> Jadwal Bulanan</a>
+                        <a href="{{ route('admin.monthly-schedule.index') }}" class="nav-link"><span>◷</span> Jadwal Bulanan</a>
                     </div>
                 </div>
             @endif

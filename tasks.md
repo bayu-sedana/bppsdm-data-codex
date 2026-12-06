@@ -94,7 +94,7 @@
   * **Verifikasi:** Upload ketiga file template triwulanan dan pastikan struktur serta referensi source tersimpan dengan benar di database.
   * **Git Commit:** `feat(template-triwulan): implement admin upload and parser for quarterly templates`
 
-- [ ] **Task 3.3: Manajemen Jadwal Upload Bulanan & Perpanjangan Waktu (+3 Hari)**
+- [x] **Task 3.3: Manajemen Jadwal Upload Bulanan & Perpanjangan Waktu (+3 Hari)**
   * Buat halaman Admin untuk memantau jadwal unggah bulanan (otomatis terbuka setiap **tanggal 1 s.d. tanggal 15** bulan berjalan) dan tombol **Perpanjang Waktu (+3 Hari)** hingga tanggal 18.
   * **Verifikasi:** Uji pengecekan status buka/tutup jadwal pada tanggal 1–15, tanggal >15 tanpa perpanjangan, dan tanggal 16–18 dengan perpanjangan aktif.
   * **Git Commit:** `feat(schedule): add monthly upload window management and 3-day extension feature`

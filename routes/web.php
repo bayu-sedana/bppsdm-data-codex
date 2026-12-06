@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Admin\ApiClientController;
 use App\Http\Controllers\Admin\MasterWilayahController;
+use App\Http\Controllers\Admin\MonthlyScheduleController;
 use App\Http\Controllers\Admin\MonthlyTemplateController;
 use App\Http\Controllers\Admin\QuarterlyTemplateController;
 use App\Http\Controllers\Admin\UserController;
@@ -33,5 +34,7 @@ Route::middleware('auth')->group(function () {
         Route::post('templates/monthly', [MonthlyTemplateController::class, 'store'])->name('templates.monthly.store');
         Route::get('templates/quarterly', [QuarterlyTemplateController::class, 'index'])->name('templates.quarterly.index');
         Route::post('templates/quarterly', [QuarterlyTemplateController::class, 'store'])->name('templates.quarterly.store');
+        Route::get('monthly-schedule', [MonthlyScheduleController::class, 'index'])->name('monthly-schedule.index');
+        Route::post('monthly-schedule/{monthlyPeriod}/extend', [MonthlyScheduleController::class, 'extend'])->name('monthly-schedule.extend');
     });
 });
