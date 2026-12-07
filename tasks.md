@@ -139,7 +139,7 @@
   * **Verifikasi:** Uji upload file triwulanan valid, uji dengan NIK tidak valid (wajib gagal total), dan uji timpa data periode yang sama.
   * **Git Commit:** `feat(triwulan-import): implement background worker for quarterly import with strict nik and wilayah validation`
 
-- [ ] **Task 5.3: Service Integrasi API KUSUKA, Tabel Cache NIK, & Background Enrichment Worker (60 Req/Menit)**
+- [x] **Task 5.3: Service Integrasi API KUSUKA, Tabel Cache NIK, & Background Enrichment Worker (60 Req/Menit)**
   * Buat `KusukaApiService` yang mengelola login ke `POST https://portaldata.kkp.go.id/api/auth/login` (caching token hingga mendekati timestamp `expired`, lalu auto re-login) dan pemanggilan `GET https://portaldata.kkp.go.id/api/kusuka/list_desil_bppsdmkp?no_kusuka={NIK}`.
   * Buat `EnrichKusukaNikJob` dengan aturan:
     * Lewati NIK yang sudah berstatus `FOUND` di `kusuka_nik_caches` (jangan panggil API lagi). Proses hanya NIK baru atau yang sebelumnya `NOT_FOUND` / `ERROR`.

@@ -36,6 +36,7 @@
                         <a href="{{ route('admin.wilayah.index') }}" class="nav-link"><span>⌖</span> Master Wilayah</a>
                         <a href="{{ route('admin.templates.monthly.index') }}" class="nav-link"><span>▣</span> Template Data</a>
                         <a href="{{ route('admin.monthly-schedule.index') }}" class="nav-link"><span>◷</span> Jadwal Bulanan</a>
+                        <a href="{{ route('admin.kusuka-enrichment.index') }}" class="nav-link"><span>◈</span> Enrichment KUSUKA</a>
                     </div>
                 </div>
             @endif

@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Admin\ApiClientController;
+use App\Http\Controllers\Admin\KusukaEnrichmentController;
 use App\Http\Controllers\Admin\MasterWilayahController;
 use App\Http\Controllers\Admin\MonthlyScheduleController;
 use App\Http\Controllers\Admin\MonthlyTemplateController;
@@ -40,6 +41,8 @@ Route::middleware('auth')->group(function () {
         Route::post('templates/quarterly', [QuarterlyTemplateController::class, 'store'])->name('templates.quarterly.store');
         Route::get('monthly-schedule', [MonthlyScheduleController::class, 'index'])->name('monthly-schedule.index');
         Route::post('monthly-schedule/{monthlyPeriod}/extend', [MonthlyScheduleController::class, 'extend'])->name('monthly-schedule.extend');
+        Route::get('kusuka-enrichment', [KusukaEnrichmentController::class, 'index'])->name('kusuka-enrichment.index');
+        Route::post('kusuka-enrichment/retry', [KusukaEnrichmentController::class, 'retry'])->name('kusuka-enrichment.retry');
     });
 
     Route::prefix('pusat')->name('pusat.')->middleware('role:pusat')->group(function () {

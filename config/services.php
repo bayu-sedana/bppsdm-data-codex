@@ -35,4 +35,12 @@ return [
         ],
     ],
 
+    'kusuka' => [
+        'base_url' => env('KUSUKA_API_BASE_URL', 'https://portaldata.kkp.go.id'),
+        'username' => env('KUSUKA_API_USERNAME'),
+        'password' => env('KUSUKA_API_PASSWORD'),
+        'connect_timeout' => (int) env('KUSUKA_API_CONNECT_TIMEOUT', 5),
+        'timeout' => (int) env('KUSUKA_API_TIMEOUT', 15),
+    ],
+
 ];
