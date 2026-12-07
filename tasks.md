@@ -129,7 +129,7 @@
   * **Verifikasi:** Download template triwulanan setelah memilih periode dan cek hasilnya di Excel.
   * **Git Commit:** `feat(triwulan-download): generate quarterly excel template based on selected period`
 
-- [ ] **Task 5.2: Background Worker Import Data Triwulanan (All-or-Nothing + Validasi NIK 16 Digit)**
+- [x] **Task 5.2: Background Worker Import Data Triwulanan (All-or-Nothing + Validasi NIK 16 Digit)**
   * Buat fitur upload data triwulanan untuk user `Pusat` (pilih Tahun & Triwulan, tanpa jadwal cut-off, otomatis *replace* data lama pada satker & periode yang sama) yang memicu `ImportQuarterlyExcelJob`.
   * Di dalam worker:
     * Validasi struktur 1 *sheet* dan baris awal data (`KELOMPOK_DISULUH` & `PESERTA_DIDIK` mulai baris 7, `MASYARAKAT_DILATIH` mulai baris 6).

@@ -10,6 +10,7 @@ use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\Pusat\MonthlySubmissionController;
 use App\Http\Controllers\Pusat\MonthlyTemplateDownloadController;
+use App\Http\Controllers\Pusat\QuarterlySubmissionController;
 use App\Http\Controllers\Pusat\QuarterlyTemplateDownloadController;
 use Illuminate\Support\Facades\Route;
 
@@ -48,5 +49,6 @@ Route::middleware('auth')->group(function () {
         Route::post('monthly-submissions', [MonthlySubmissionController::class, 'store'])->name('monthly-submissions.store');
         Route::get('quarterly-template', [QuarterlyTemplateDownloadController::class, 'index'])->name('quarterly-template.index');
         Route::get('quarterly-template/download', [QuarterlyTemplateDownloadController::class, 'download'])->name('quarterly-template.download');
+        Route::post('quarterly-submissions', [QuarterlySubmissionController::class, 'store'])->name('quarterly-submissions.store');
     });
 });

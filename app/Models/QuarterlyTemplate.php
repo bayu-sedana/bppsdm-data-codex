@@ -29,4 +29,9 @@ class QuarterlyTemplate extends Model
     {
         return $this->hasMany(QuarterlyTemplateReference::class);
     }
+
+    public function submissions(): HasMany
+    {
+        return $this->hasMany(QuarterlySubmission::class);
+    }
 }

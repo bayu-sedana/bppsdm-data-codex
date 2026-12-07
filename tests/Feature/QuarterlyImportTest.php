@@ -1,0 +1,266 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Jobs\EnrichKusukaNikJob;
+use App\Jobs\ImportQuarterlyExcelJob;
+use App\Models\QuarterlySubmission;
+use App\Models\QuarterlyTemplate;
+use App\Models\Satker;
+use App\Models\User;
+use App\Services\QuarterlyTemplateParser;
+use App\Services\WilayahValidatorService;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Storage;
+use PhpOffice\PhpSpreadsheet\Cell\DataType;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
+use Tests\TestCase;
+
+class QuarterlyImportTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private Satker $satker;
+
+    private User $admin;
+
+    private User $pusat;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Storage::fake('local');
+        Queue::fake();
+
+        $this->satker = Satker::query()->create(['kode' => 'PUSLAT', 'nama' => 'Pusat Pelatihan']);
+        $this->admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
+        $this->pusat = User::factory()->create([
+            'satker_id' => $this->satker->getKey(),
+            'role' => 'pusat',
+            'is_active' => true,
+        ]);
+
+        DB::table('master_wilayahs')->insert([
+            'provinsi' => 'JAWA BARAT',
+            'kab_kota' => 'KOTA BANDUNG',
+            'kecamatan' => 'COBLONG',
+            'desa' => 'DAGO',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+    }
+
+    public function test_valid_quarterly_file_is_imported_and_enrichment_is_dispatched(): void
+    {
+        $submission = $this->runImport('MASYARAKAT_DILATIH', [
+            $this->masyarakatRow('3201010101010001', 'Nama Pertama'),
+            $this->masyarakatRow('3201010101010002', 'Nama Kedua'),
+        ]);
+
+        $submission->refresh();
+        $this->assertSame('success', $submission->import_status);
+        $this->assertSame('pending', $submission->enrichment_status);
+        $this->assertSame(2, $submission->total_rows);
+        $this->assertSame(2, $submission->processed_rows);
+        $this->assertDatabaseCount('quarterly_masyarakat_dilatih', 2);
+        $this->assertDatabaseHas('quarterly_masyarakat_dilatih', [
+            'nik' => '3201010101010001',
+            'provinsi' => 'JAWA BARAT',
+            'kab_kota' => 'KOTA BANDUNG',
+        ]);
+        Queue::assertPushedOn('kusuka-enrichment', EnrichKusukaNikJob::class);
+    }
+
+    public function test_invalid_nik_fails_entire_import(): void
+    {
+        $submission = $this->runImport('MASYARAKAT_DILATIH', [
+            $this->masyarakatRow('3201010101010001', 'Valid'),
+            $this->masyarakatRow('3201ABC', 'Tidak Valid'),
+        ]);
+
+        $submission->refresh();
+        $this->assertSame('failed', $submission->import_status);
+        $this->assertSame(0, $submission->processed_rows);
+        $this->assertStringContainsString('NIK wajib tepat 16 digit angka', $submission->error_message);
+        $this->assertDatabaseCount('quarterly_masyarakat_dilatih', 0);
+        Queue::assertNotPushed(EnrichKusukaNikJob::class);
+    }
+
+    public function test_wrong_wilayah_hierarchy_fails_entire_import(): void
+    {
+        $row = $this->masyarakatRow('3201010101010001', 'Nama');
+        $row[11] = 'KOTA SURABAYA';
+        $submission = $this->runImport('MASYARAKAT_DILATIH', [$row]);
+
+        $this->assertSame('failed', $submission->fresh()->import_status);
+        $this->assertStringContainsString('hierarki master wilayah', $submission->fresh()->error_message);
+        $this->assertDatabaseCount('quarterly_masyarakat_dilatih', 0);
+    }
+
+    public function test_successful_reupload_replaces_same_satker_dataset_and_period(): void
+    {
+        $first = $this->runImport('MASYARAKAT_DILATIH', [
+            $this->masyarakatRow('3201010101010001', 'Data Lama'),
+        ]);
+        $this->assertSame('success', $first->fresh()->import_status);
+
+        $second = $this->runImport('MASYARAKAT_DILATIH', [
+            $this->masyarakatRow('3201010101010002', 'Data Baru'),
+        ]);
+
+        $this->assertSame('success', $second->fresh()->import_status);
+        $this->assertDatabaseMissing('quarterly_submissions', ['id' => $first->getKey()]);
+        $this->assertDatabaseCount('quarterly_submissions', 1);
+        $this->assertDatabaseCount('quarterly_masyarakat_dilatih', 1);
+        $this->assertDatabaseHas('quarterly_masyarakat_dilatih', ['nama' => 'Data Baru']);
+        $this->assertDatabaseMissing('quarterly_masyarakat_dilatih', ['nama' => 'Data Lama']);
+    }
+
+    public function test_peserta_validates_participant_region_but_skips_parent_region(): void
+    {
+        $row = array_fill(0, 47, '');
+        $row[0] = 'Peserta Satu';
+        $row[13] = 'DAGO';
+        $row[14] = 'COBLONG';
+        $row[15] = 'JAWA BARAT';
+        $row[16] = 'KOTA BANDUNG';
+        $row[32] = 'DESA ORANG TUA TIDAK ADA';
+        $row[33] = 'KECAMATAN ORANG TUA TIDAK ADA';
+        $row[34] = 'KABUPATEN ORANG TUA TIDAK ADA';
+        $row[39] = '3201010101010003';
+
+        $submission = $this->runImport('PESERTA_DIDIK', [$row]);
+
+        $this->assertSame('success', $submission->fresh()->import_status);
+        $this->assertDatabaseHas('quarterly_peserta_didik', [
+            'nik_kepala_keluarga' => '3201010101010003',
+            'desa_kel' => 'DAGO',
+            'desa_kel_2' => 'DESA ORANG TUA TIDAK ADA',
+        ]);
+    }
+
+    public function test_kelompok_uses_row_seven_and_strict_nik_column(): void
+    {
+        $row = array_fill(0, 24, '');
+        $row[0] = '1';
+        $row[3] = 'JAWA BARAT';
+        $row[4] = 'KOTA BANDUNG';
+        $row[5] = 'Kelompok Mina';
+        $row[7] = '3201010101010004';
+
+        $submission = $this->runImport('KELOMPOK_DISULUH', [$row]);
+
+        $this->assertSame('success', $submission->fresh()->import_status);
+        $this->assertDatabaseHas('quarterly_kelompok_disuluh', [
+            'nama_kelompok' => 'Kelompok Mina',
+            'nik_ketua_kelompok' => '3201010101010004',
+        ]);
+    }
+
+    public function test_pusat_upload_selects_period_and_dispatches_excel_job_without_cutoff(): void
+    {
+        $template = $this->template('MASYARAKAT_DILATIH');
+        $path = $this->makeWorkbook('MASYARAKAT_DILATIH', [$this->masyarakatRow('3201010101010001', 'Nama')]);
+
+        try {
+            $response = $this->actingAs($this->pusat)->post(route('pusat.quarterly-submissions.store'), [
+                'tahun' => 2026,
+                'triwulan' => 4,
+                'file' => UploadedFile::fake()->createWithContent('data.xlsx', file_get_contents($path)),
+            ]);
+
+            $response->assertRedirect(route('pusat.quarterly-template.index'));
+            $this->assertDatabaseHas('quarterly_submissions', [
+                'quarterly_template_id' => $template->getKey(),
+                'tahun' => 2026,
+                'triwulan' => 4,
+                'import_status' => 'pending',
+            ]);
+            Queue::assertPushedOn('excel-imports', ImportQuarterlyExcelJob::class);
+        } finally {
+            @unlink($path);
+        }
+    }
+
+    /** @param array<int, array<int, string>> $rows */
+    private function runImport(string $dataset, array $rows): QuarterlySubmission
+    {
+        $template = $this->template($dataset);
+        $path = $this->makeWorkbook($dataset, $rows);
+        $storedPath = 'quarterly-uploads/test/'.uniqid('', true).'.xlsx';
+        Storage::disk('local')->put($storedPath, file_get_contents($path));
+        @unlink($path);
+
+        $submission = QuarterlySubmission::query()->create([
+            'satker_id' => $this->satker->getKey(),
+            'quarterly_template_id' => $template->getKey(),
+            'nama_data' => $dataset,
+            'tahun' => 2026,
+            'triwulan' => 3,
+            'file_path' => $storedPath,
+            'import_status' => 'pending',
+            'enrichment_status' => 'pending',
+            'uploaded_by' => $this->pusat->getKey(),
+        ]);
+
+        (new ImportQuarterlyExcelJob($submission))->handle(app(WilayahValidatorService::class));
+
+        return $submission;
+    }
+
+    private function template(string $dataset): QuarterlyTemplate
+    {
+        return QuarterlyTemplate::query()->firstOrCreate(
+            ['satker_id' => $this->satker->getKey(), 'nama_data' => $dataset, 'version' => 1],
+            ['file_path' => 'templates/test.xlsx', 'is_active' => true, 'uploaded_by' => $this->admin->getKey()],
+        );
+    }
+
+    /** @param array<int, array<int, string>> $rows */
+    private function makeWorkbook(string $dataset, array $rows): string
+    {
+        $columns = QuarterlyTemplateParser::STANDARD_COLUMNS[$dataset];
+        $numberRow = $dataset === 'KELOMPOK_DISULUH' ? 6 : 5;
+        $dataStart = $dataset === 'MASYARAKAT_DILATIH' ? 6 : 7;
+        $workbook = new Spreadsheet;
+        $sheet = $workbook->getActiveSheet();
+        $sheet->setTitle($dataset);
+        $sheet->setCellValue('A1', 'Judul Data');
+        $sheet->setCellValue('A2', 'Periode: Triwulan 3 Tahun 2026');
+
+        foreach ($columns as $offset => $column) {
+            $sheet->setCellValue([$offset + 1, 4], $column);
+            $sheet->setCellValue([$offset + 1, $numberRow], (string) ($offset + 1));
+        }
+        foreach ($rows as $rowOffset => $values) {
+            foreach ($values as $columnOffset => $value) {
+                if ($value !== '') {
+                    $sheet->setCellValueExplicit([$columnOffset + 1, $dataStart + $rowOffset], $value, DataType::TYPE_STRING);
+                }
+            }
+        }
+
+        $path = tempnam(sys_get_temp_dir(), 'quarterly-import-').'.xlsx';
+        (new Xlsx($workbook))->save($path);
+        $workbook->disconnectWorksheets();
+
+        return $path;
+    }
+
+    /** @return array<int, string> */
+    private function masyarakatRow(string $nik, string $name): array
+    {
+        $row = array_fill(0, 21, '');
+        $row[0] = '1';
+        $row[2] = $name;
+        $row[3] = $nik;
+        $row[10] = 'JAWA BARAT';
+        $row[11] = 'KOTA BANDUNG';
+
+        return $row;
+    }
+}

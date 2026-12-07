@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Pusat;
 
 use App\Http\Controllers\Controller;
+use App\Models\QuarterlySubmission;
 use App\Models\QuarterlyTemplate;
 use App\Services\QuarterlyTemplateGenerator;
 use Carbon\CarbonImmutable;
@@ -18,6 +19,11 @@ class QuarterlyTemplateDownloadController extends Controller
 
         return view('pusat.quarterly-template.index', [
             'template' => $this->activeTemplate($request),
+            'submissions' => QuarterlySubmission::query()
+                ->where('satker_id', $request->user()->satker_id)
+                ->latest()
+                ->limit(10)
+                ->get(),
             'defaultYear' => $now->year,
             'defaultQuarter' => (int) ceil($now->month / 3),
         ]);
