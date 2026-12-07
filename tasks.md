@@ -154,7 +154,7 @@
 
 ## Fase 6: Tampilan Data Web & Ekspor Excel (Admin, Pusat, Viewer)
 
-- [ ] **Task 6.1: Tampilan Tabel Web & Export Excel Data Bulanan (Admin, Pusat, Viewer)**
+- [x] **Task 6.1: Tampilan Tabel Web & Export Excel Data Bulanan (Admin, Pusat, Viewer)**
   * Buat halaman penelusuran Data Bulanan (filter Satker, Tahun, Bulan, dan Sheet) yang merender data EAV kembali menjadi tabel sesuai struktur kolom versi template periode tersebut.
   * Terapkan isolasi akses: `Viewer` dan `Admin` dapat melihat & mengunduh semua pusat; `Pusat` hanya dapat melihat & mengunduh milik satkernya sendiri.
   * Tambahkan tombol **Export ke Excel** pada setiap tabel sheet data bulanan.

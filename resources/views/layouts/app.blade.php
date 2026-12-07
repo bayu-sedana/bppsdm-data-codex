@@ -45,7 +45,7 @@
                 <div>
                     <p class="px-3 text-[11px] font-bold uppercase tracking-[0.18em] text-cyan-100/45">Pelaporan</p>
                     <div class="mt-2 space-y-1">
-                        <a href="{{ auth()->user()->role === 'pusat' ? route('pusat.monthly-template.index') : '#' }}" class="nav-link"><span>▤</span> Data Bulanan</a>
+                        <a href="{{ route('monthly-data.index') }}" class="nav-link"><span>▤</span> Data Bulanan</a>
                         @if(auth()->user()->role !== 'viewer')
                             <a href="{{ auth()->user()->role === 'pusat' ? route('pusat.quarterly-template.index') : '#' }}" class="nav-link"><span>▥</span> Data Triwulanan</a>
                         @endif
