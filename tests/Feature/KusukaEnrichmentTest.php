@@ -94,6 +94,24 @@ class KusukaEnrichmentTest extends TestCase
         $this->assertSame(1, Http::recorded(fn (Request $request): bool => str_ends_with($request->url(), '/api/auth/login'))->count());
     }
 
+    public function test_service_accepts_actual_login_envelope_with_decoded_jwt_expiry(): void
+    {
+        Http::fake([
+            '*/api/auth/login' => Http::response([
+                'status' => 200,
+                'data' => [
+                    'token' => 'jwt-token',
+                    'decoded' => ['exp' => now()->addHour()->timestamp],
+                    'user_detail' => [],
+                ],
+            ]),
+            '*/api/kusuka/list_desil_bppsdmkp*' => Http::response(['data' => []]),
+        ]);
+
+        $this->assertNull(app(KusukaApiService::class)->lookup('0000000000000000'));
+        Http::assertSentCount(2);
+    }
+
     public function test_worker_saves_flat_result_and_never_calls_found_nik_again(): void
     {
         Http::fake([

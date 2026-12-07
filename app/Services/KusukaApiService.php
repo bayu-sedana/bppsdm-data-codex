@@ -92,9 +92,17 @@ class KusukaApiService
 
         $this->assertSuccessful($response, 'login');
         $token = data_get($response->json(), 'data.token', data_get($response->json(), 'token'));
-        $expired = data_get($response->json(), 'data.expired', data_get($response->json(), 'expired'));
-        if (! is_string($token) || trim($token) === '' || $expired === null) {
+        if (! is_string($token) || trim($token) === '') {
             throw new KusukaApiException('Respons login API KUSUKA tidak memuat token dan waktu kedaluwarsa yang valid.');
+        }
+
+        $expired = data_get($response->json(), 'data.expired')
+            ?? data_get($response->json(), 'data.decoded.exp')
+            ?? data_get($response->json(), 'data.decoded.expired')
+            ?? data_get($response->json(), 'expired')
+            ?? $this->jwtExpiration($token);
+        if ($expired === null) {
+            throw new KusukaApiException('Respons login API KUSUKA tidak memuat waktu kedaluwarsa token yang valid.');
         }
 
         $expiresAt = $this->expirationTimestamp($expired);
@@ -160,6 +168,25 @@ class KusukaApiService
         } catch (Throwable $exception) {
             throw new KusukaApiException('Format waktu kedaluwarsa token API KUSUKA tidak valid.', previous: $exception);
         }
+    }
+
+    private function jwtExpiration(string $token): mixed
+    {
+        $parts = explode('.', $token);
+        if (count($parts) !== 3) {
+            return null;
+        }
+
+        $payload = $parts[1];
+        $payload .= str_repeat('=', (4 - strlen($payload) % 4) % 4);
+        $decoded = base64_decode(strtr($payload, '-_', '+/'), true);
+        if ($decoded === false) {
+            return null;
+        }
+
+        $claims = json_decode($decoded, true);
+
+        return is_array($claims) ? ($claims['exp'] ?? null) : null;
     }
 
     private function baseUrl(): string
