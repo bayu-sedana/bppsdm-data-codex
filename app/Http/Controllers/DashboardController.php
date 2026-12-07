@@ -15,19 +15,29 @@ class DashboardController extends Controller
     {
         $user = $request->user()->load('satker');
 
-        if ($user->role === 'pusat') {
+        if (in_array($user->role, ['admin', 'pusat'], true)) {
+            $satkers = $user->role === 'pusat'
+                ? Satker::query()->whereKey($user->satker_id)->get()
+                : Satker::query()->orderBy('kode')->get();
+
+            $dashboardSections = $satkers->map(function (Satker $satker): array {
+                return [
+                    'satker' => $satker,
+                    'monthlySubmissions' => $satker->monthlySubmissions()
+                        ->latest()
+                        ->limit(10)
+                        ->get(),
+                    'quarterlySubmissions' => QuarterlySubmission::query()
+                        ->where('satker_id', $satker->getKey())
+                        ->latest()
+                        ->limit(10)
+                        ->get(),
+                ];
+            })->values();
+
             return view('dashboard', [
                 'user' => $user,
-                'monthlySubmissions' => MonthlySubmission::query()
-                    ->where('satker_id', $user->satker_id)
-                    ->latest()
-                    ->limit(10)
-                    ->get(),
-                'quarterlySubmissions' => QuarterlySubmission::query()
-                    ->where('satker_id', $user->satker_id)
-                    ->latest()
-                    ->limit(10)
-                    ->get(),
+                'dashboardSections' => $dashboardSections,
             ]);
         }
 
