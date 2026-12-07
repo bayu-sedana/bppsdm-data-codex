@@ -20,9 +20,19 @@
         </div>
 
         <nav class="flex-1 space-y-7 overflow-y-auto px-4 py-6" aria-label="Navigasi utama">
+            @php
+                $dashboardActive = request()->routeIs('dashboard');
+                $accountsActive = request()->routeIs('admin.users.*', 'admin.api-clients.*');
+                $wilayahActive = request()->routeIs('admin.wilayah.*');
+                $templatesActive = request()->routeIs('admin.templates.*');
+                $monthlyScheduleActive = request()->routeIs('admin.monthly-schedule.*');
+                $enrichmentActive = request()->routeIs('admin.kusuka-enrichment.*');
+                $monthlyDataActive = request()->routeIs('monthly-data.*', 'pusat.monthly-template.*', 'pusat.monthly-submissions.*');
+                $quarterlyDataActive = request()->routeIs('quarterly-data.*', 'pusat.quarterly-template.*', 'pusat.quarterly-submissions.*');
+            @endphp
             <div>
                 <p class="px-3 text-[11px] font-bold uppercase tracking-[0.18em] text-cyan-100/45">Ringkasan</p>
-                <a href="{{ route('dashboard') }}" class="mt-2 flex items-center gap-3 rounded-xl bg-white/12 px-3 py-3 text-sm font-semibold shadow-sm ring-1 ring-white/10">
+                <a href="{{ route('dashboard') }}" @class(['nav-link', 'nav-link-active' => $dashboardActive, 'mt-2']) @if($dashboardActive) aria-current="page" @endif>
                     <span class="grid size-8 place-items-center rounded-lg bg-teal-400/20 text-teal-300">⌂</span>
                     Dashboard
                 </a>
@@ -32,11 +42,11 @@
                 <div>
                     <p class="px-3 text-[11px] font-bold uppercase tracking-[0.18em] text-cyan-100/45">Administrasi</p>
                     <div class="mt-2 space-y-1">
-                        <a href="{{ route('admin.users.index') }}" class="nav-link"><span>◎</span> Pengguna & Klien API</a>
-                        <a href="{{ route('admin.wilayah.index') }}" class="nav-link"><span>⌖</span> Master Wilayah</a>
-                        <a href="{{ route('admin.templates.monthly.index') }}" class="nav-link"><span>▣</span> Template Data</a>
-                        <a href="{{ route('admin.monthly-schedule.index') }}" class="nav-link"><span>◷</span> Jadwal Bulanan</a>
-                        <a href="{{ route('admin.kusuka-enrichment.index') }}" class="nav-link"><span>◈</span> Enrichment KUSUKA</a>
+                        <a href="{{ route('admin.users.index') }}" @class(['nav-link', 'nav-link-active' => $accountsActive]) @if($accountsActive) aria-current="page" @endif><span>◎</span> Pengguna & Klien API</a>
+                        <a href="{{ route('admin.wilayah.index') }}" @class(['nav-link', 'nav-link-active' => $wilayahActive]) @if($wilayahActive) aria-current="page" @endif><span>⌖</span> Master Wilayah</a>
+                        <a href="{{ route('admin.templates.monthly.index') }}" @class(['nav-link', 'nav-link-active' => $templatesActive]) @if($templatesActive) aria-current="page" @endif><span>▣</span> Template Data</a>
+                        <a href="{{ route('admin.monthly-schedule.index') }}" @class(['nav-link', 'nav-link-active' => $monthlyScheduleActive]) @if($monthlyScheduleActive) aria-current="page" @endif><span>◷</span> Jadwal Bulanan</a>
+                        <a href="{{ route('admin.kusuka-enrichment.index') }}" @class(['nav-link', 'nav-link-active' => $enrichmentActive]) @if($enrichmentActive) aria-current="page" @endif><span>◈</span> Enrichment KUSUKA</a>
                     </div>
                 </div>
             @endif
@@ -45,12 +55,9 @@
                 <div>
                     <p class="px-3 text-[11px] font-bold uppercase tracking-[0.18em] text-cyan-100/45">Pelaporan</p>
                     <div class="mt-2 space-y-1">
-                        <a href="{{ route('monthly-data.index') }}" class="nav-link"><span>▤</span> Data Bulanan</a>
+                        <a href="{{ route('monthly-data.index') }}" @class(['nav-link', 'nav-link-active' => $monthlyDataActive]) @if($monthlyDataActive) aria-current="page" @endif><span>▤</span> Data Bulanan</a>
                         @if(auth()->user()->role !== 'viewer')
-                            <a href="{{ route('quarterly-data.index') }}" class="nav-link"><span>▥</span> Data Triwulanan</a>
-                        @endif
-                        @if(auth()->user()->role === 'pusat')
-                            <a href="{{ route('pusat.monthly-submissions.index') }}" class="nav-link"><span>⇧</span> Unggah Data</a>
+                            <a href="{{ route('quarterly-data.index') }}" @class(['nav-link', 'nav-link-active' => $quarterlyDataActive]) @if($quarterlyDataActive) aria-current="page" @endif><span>▥</span> Data Triwulanan</a>
                         @endif
                     </div>
                 </div>

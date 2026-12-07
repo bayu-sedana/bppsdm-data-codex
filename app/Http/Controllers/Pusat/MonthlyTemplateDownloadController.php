@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Pusat;
 
 use App\Http\Controllers\Controller;
+use App\Models\MonthlySubmission;
 use App\Models\MonthlyTemplate;
 use App\Services\MonthlyTemplateGenerator;
 use App\Services\MonthlyUploadWindowService;
@@ -27,6 +28,11 @@ class MonthlyTemplateDownloadController extends Controller
             'period' => $period,
             'status' => $window->status($period, $now),
             'template' => $template,
+            'submissions' => MonthlySubmission::query()
+                ->where('satker_id', $request->user()->satker_id)
+                ->latest()
+                ->limit(10)
+                ->get(),
         ]);
     }
 

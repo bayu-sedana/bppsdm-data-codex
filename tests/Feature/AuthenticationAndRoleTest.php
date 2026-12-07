@@ -88,4 +88,27 @@ class AuthenticationAndRoleTest extends TestCase
             ->assertDontSeeText('Pengguna & Klien API')
             ->assertDontSeeText('Data Triwulanan');
     }
+
+    public function test_pusat_navigation_uses_data_management_dashboard_without_upload_sidebar_item(): void
+    {
+        $satker = Satker::query()->create(['kode' => 'PUSLUH', 'nama' => 'Pusat Penyuluhan']);
+        $pusat = User::factory()->create([
+            'satker_id' => $satker->id,
+            'role' => 'pusat',
+            'is_active' => true,
+        ]);
+
+        $this->actingAs($pusat)->get('/dashboard')
+            ->assertOk()
+            ->assertSeeText('Manajemen Data Bulanan')
+            ->assertSeeText('Manajemen Data Triwulan')
+            ->assertSee(route('monthly-data.index'))
+            ->assertSee(route('quarterly-data.index'))
+            ->assertDontSeeText('Alur kerja utama')
+            ->assertDontSeeText('Unggah Data');
+
+        $this->actingAs($pusat)->get(route('monthly-data.index'))
+            ->assertOk()
+            ->assertSeeText('Template dan unggah data');
+    }
 }

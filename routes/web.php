@@ -10,11 +10,11 @@ use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\MonthlyDataController;
-use App\Http\Controllers\QuarterlyDataController;
 use App\Http\Controllers\Pusat\MonthlySubmissionController;
 use App\Http\Controllers\Pusat\MonthlyTemplateDownloadController;
 use App\Http\Controllers\Pusat\QuarterlySubmissionController;
 use App\Http\Controllers\Pusat\QuarterlyTemplateDownloadController;
+use App\Http\Controllers\QuarterlyDataController;
 use Illuminate\Support\Facades\Route;
 
 Route::redirect('/', '/dashboard');
@@ -60,7 +60,6 @@ Route::middleware('auth')->group(function () {
     Route::prefix('pusat')->name('pusat.')->middleware('role:pusat')->group(function () {
         Route::get('monthly-template', [MonthlyTemplateDownloadController::class, 'index'])->name('monthly-template.index');
         Route::get('monthly-template/download', [MonthlyTemplateDownloadController::class, 'download'])->name('monthly-template.download');
-        Route::get('monthly-submissions', [MonthlySubmissionController::class, 'index'])->name('monthly-submissions.index');
         Route::post('monthly-submissions', [MonthlySubmissionController::class, 'store'])->name('monthly-submissions.store');
         Route::get('quarterly-template', [QuarterlyTemplateDownloadController::class, 'index'])->name('quarterly-template.index');
         Route::get('quarterly-template/download', [QuarterlyTemplateDownloadController::class, 'download'])->name('quarterly-template.download');

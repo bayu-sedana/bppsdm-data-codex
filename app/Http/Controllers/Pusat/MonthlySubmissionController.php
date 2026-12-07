@@ -10,32 +10,9 @@ use App\Services\MonthlyUploadWindowService;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\View\View;
 
 class MonthlySubmissionController extends Controller
 {
-    public function index(Request $request, MonthlyUploadWindowService $window): View
-    {
-        $now = CarbonImmutable::now(config('app.timezone'));
-        $period = $window->period($now->year, $now->month);
-        $template = MonthlyTemplate::query()
-            ->where('satker_id', $request->user()->satker_id)
-            ->where('is_active', true)
-            ->first();
-        $submissions = MonthlySubmission::query()
-            ->where('satker_id', $request->user()->satker_id)
-            ->latest()
-            ->limit(10)
-            ->get();
-
-        return view('pusat.monthly-submissions.index', [
-            'now' => $now,
-            'status' => $window->status($period, $now),
-            'template' => $template,
-            'submissions' => $submissions,
-        ]);
-    }
-
     public function store(Request $request, MonthlyUploadWindowService $window): RedirectResponse
     {
         $request->validate([
@@ -73,7 +50,7 @@ class MonthlySubmissionController extends Controller
 
         ImportMonthlyExcelJob::dispatch($submission);
 
-        return to_route('pusat.monthly-submissions.index')
+        return to_route('pusat.monthly-template.index')
             ->with('success', 'File diterima dan masuk antrean impor. Status akan diperbarui otomatis.');
     }
 }

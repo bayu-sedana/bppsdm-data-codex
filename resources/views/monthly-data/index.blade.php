@@ -9,7 +9,7 @@
         <p class="mt-1 text-sm text-slate-500">Pilih periode dan sheet untuk melihat data sesuai struktur template saat data diunggah.</p>
     </div>
     @if(auth()->user()->role === 'pusat')
-        <a href="{{ route('pusat.monthly-template.index') }}" class="btn-secondary">Unduh template bulanan</a>
+        <a href="{{ route('pusat.monthly-template.index') }}" class="btn-secondary">Template dan unggah data</a>
     @endif
 </div>
 

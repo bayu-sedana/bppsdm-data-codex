@@ -152,7 +152,7 @@ class MonthlyImportTest extends TestCase
                 'file' => UploadedFile::fake()->createWithContent('data.xlsx', file_get_contents($file)),
             ]);
 
-            $response->assertRedirect(route('pusat.monthly-submissions.index'));
+            $response->assertRedirect(route('pusat.monthly-template.index'));
             $this->assertDatabaseHas('monthly_submissions', [
                 'satker_id' => $this->satker->getKey(), 'tahun' => 2026, 'bulan' => 10, 'status' => 'pending',
             ]);

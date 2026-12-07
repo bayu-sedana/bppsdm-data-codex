@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\MonthlySubmission;
 use App\Models\MonthlyTemplate;
 use App\Models\Satker;
 use App\Models\User;
@@ -70,6 +71,68 @@ class MonthlyTemplateDownloadTest extends TestCase
             CarbonImmutable::setTestNow();
             @unlink($sourcePath);
         }
+    }
+
+    public function test_combined_page_shows_download_upload_and_processing_history(): void
+    {
+        Storage::fake('local');
+        [$template, $sourcePath] = $this->importTemplate();
+        $user = User::factory()->create([
+            'role' => 'pusat',
+            'satker_id' => $template->satker_id,
+            'is_active' => true,
+        ]);
+        MonthlySubmission::query()->create([
+            'satker_id' => $template->satker_id,
+            'monthly_template_id' => $template->id,
+            'tahun' => 2026,
+            'bulan' => 10,
+            'status' => 'processing',
+            'total_rows' => 20,
+            'processed_rows' => 5,
+            'uploaded_by' => $user->id,
+        ]);
+        MonthlySubmission::query()->create([
+            'satker_id' => $template->satker_id,
+            'monthly_template_id' => $template->id,
+            'tahun' => 2026,
+            'bulan' => 9,
+            'status' => 'failed',
+            'error_message' => 'Header file tidak sesuai.',
+            'total_rows' => 10,
+            'processed_rows' => 0,
+            'uploaded_by' => $user->id,
+        ]);
+
+        try {
+            CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-10-10 09:00:00', config('app.timezone')));
+
+            $this->actingAs($user)->get(route('pusat.monthly-template.index'))
+                ->assertOk()
+                ->assertSeeText('Template dan unggah data bulanan')
+                ->assertSeeText('Unduh template Excel')
+                ->assertSeeText('Unggah data bulanan')
+                ->assertSee(route('pusat.monthly-submissions.store'))
+                ->assertSeeText('Diproses')
+                ->assertSeeText('5 dari 20 baris selesai')
+                ->assertSeeText('Header file tidak sesuai.')
+                ->assertSee('window.setTimeout(() => window.location.reload(), 5000)', false);
+        } finally {
+            CarbonImmutable::setTestNow();
+            @unlink($sourcePath);
+        }
+    }
+
+    public function test_legacy_monthly_submissions_get_page_is_unavailable(): void
+    {
+        $satker = Satker::query()->create(['kode' => 'PUSLUH', 'nama' => 'Pusat Penyuluhan']);
+        $user = User::factory()->create([
+            'role' => 'pusat',
+            'satker_id' => $satker->id,
+            'is_active' => true,
+        ]);
+
+        $this->actingAs($user)->get('/pusat/monthly-submissions')->assertMethodNotAllowed();
     }
 
     /** @return array{MonthlyTemplate, string} */
