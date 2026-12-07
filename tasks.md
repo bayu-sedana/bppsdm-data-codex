@@ -161,7 +161,7 @@
   * **Verifikasi:** Uji tampilan tabel dan unduhan Excel dari sisi `Viewer`, `Pusat`, dan `Admin`.
   * **Git Commit:** `feat(bulanan-view): add monthly data viewer and excel export with role-based scope`
 
-- [ ] **Task 6.2: Tampilan Tabel Web & Export Excel Data Triwulanan + Kolom KUSUKA (Admin & Pusat)**
+- [x] **Task 6.2: Tampilan Tabel Web & Export Excel Data Triwulanan + Kolom KUSUKA (Admin & Pusat)**
   * Buat halaman penelusuran Data Triwulanan (filter Satker, Tahun, Triwulan, dan Status KUSUKA) yang menampilkan kolom asli digabungkan (*LEFT JOIN* ke `kusuka_nik_caches`) dengan 10 kolom hasil enrichment `kusuka_*` secara *flat*.
   * Pastikan role `Viewer` tidak memiliki akses ke halaman/endpoint ini; `Admin` bisa akses semua pusat; `Pusat` hanya miliknya sendiri.
   * Tambahkan tombol **Export ke Excel** menggunakan *cursor/chunked export* agar aman untuk kapasitas >40.000 baris (seperti Pusluh).

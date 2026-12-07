@@ -47,7 +47,7 @@
                     <div class="mt-2 space-y-1">
                         <a href="{{ route('monthly-data.index') }}" class="nav-link"><span>▤</span> Data Bulanan</a>
                         @if(auth()->user()->role !== 'viewer')
-                            <a href="{{ auth()->user()->role === 'pusat' ? route('pusat.quarterly-template.index') : '#' }}" class="nav-link"><span>▥</span> Data Triwulanan</a>
+                            <a href="{{ route('quarterly-data.index') }}" class="nav-link"><span>▥</span> Data Triwulanan</a>
                         @endif
                         @if(auth()->user()->role === 'pusat')
                             <a href="{{ route('pusat.monthly-submissions.index') }}" class="nav-link"><span>⇧</span> Unggah Data</a>

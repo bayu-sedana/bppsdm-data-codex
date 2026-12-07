@@ -10,6 +10,7 @@ use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\MonthlyDataController;
+use App\Http\Controllers\QuarterlyDataController;
 use App\Http\Controllers\Pusat\MonthlySubmissionController;
 use App\Http\Controllers\Pusat\MonthlyTemplateDownloadController;
 use App\Http\Controllers\Pusat\QuarterlySubmissionController;
@@ -30,6 +31,11 @@ Route::middleware('auth')->group(function () {
     Route::middleware('role:admin,pusat,viewer')->group(function () {
         Route::get('/monthly-data', [MonthlyDataController::class, 'index'])->name('monthly-data.index');
         Route::get('/monthly-data/export', [MonthlyDataController::class, 'export'])->name('monthly-data.export');
+    });
+
+    Route::middleware('role:admin,pusat')->group(function () {
+        Route::get('/quarterly-data', [QuarterlyDataController::class, 'index'])->name('quarterly-data.index');
+        Route::get('/quarterly-data/export', [QuarterlyDataController::class, 'export'])->name('quarterly-data.export');
     });
 
     Route::view('/admin-area', 'role-check', ['area' => 'Admin'])->middleware('role:admin')->name('admin.area');
