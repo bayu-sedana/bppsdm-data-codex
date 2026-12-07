@@ -7,6 +7,8 @@ use App\Models\QuarterlySubmission;
 use App\Models\QuarterlyTemplate;
 use App\Models\Satker;
 use App\Models\User;
+use App\Services\QuarterlyDataService;
+use App\Services\QuarterlyTemplateParser;
 use Firebase\JWT\JWT;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -156,6 +158,106 @@ class OutboundApiTest extends TestCase
             ->getJson('/api/v1/triwulan/available')
             ->assertUnprocessable()
             ->assertJsonValidationErrors('tahun');
+    }
+
+    public function test_flat_data_endpoint_requires_token_and_valid_parameters(): void
+    {
+        $url = '/api/v1/triwulan/data?nama_data=MASYARAKAT_DILATIH&triwulan=2&tahun=2026';
+        $this->getJson($url)->assertUnauthorized();
+
+        $this->withToken($this->loginToken())
+            ->getJson('/api/v1/triwulan/data?nama_data=TIDAK_ADA&triwulan=5&tahun=1999&page=0&limit=1001')
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['nama_data', 'triwulan', 'tahun', 'page', 'limit']);
+    }
+
+    public function test_flat_data_endpoint_returns_original_and_kusuka_fields_with_pagination(): void
+    {
+        [$satker, $uploader] = $this->makeSatkerAndUploader();
+        $submission = $this->makeSubmission(
+            $satker,
+            $uploader,
+            'MASYARAKAT_DILATIH',
+            2026,
+            2,
+            'success',
+            3,
+        );
+        DB::table('quarterly_masyarakat_dilatih')->insert([
+            [
+                'quarterly_submission_id' => $submission->id,
+                'no' => '1',
+                'penyelenggara' => 'BPPP Medan',
+                'nama' => 'Peserta Satu',
+                'nik' => '3201010101010001',
+            ],
+            [
+                'quarterly_submission_id' => $submission->id,
+                'no' => '2',
+                'penyelenggara' => null,
+                'nama' => 'Peserta Dua',
+                'nik' => '3201010101010002',
+            ],
+            [
+                'quarterly_submission_id' => $submission->id,
+                'no' => '3',
+                'penyelenggara' => null,
+                'nama' => 'Peserta Tiga',
+                'nik' => '3201010101010003',
+            ],
+        ]);
+        DB::table('kusuka_nik_caches')->insert([
+            'nik' => '3201010101010001',
+            'kusuka_status_pencarian' => 'FOUND',
+            'kusuka_no_kusuka' => 'KUSUKA-001',
+            'kusuka_nama_pelaku_kp' => 'Peserta KUSUKA',
+        ]);
+
+        $token = $this->loginToken();
+        $baseUrl = '/api/v1/triwulan/data?nama_data=MASYARAKAT_DILATIH&triwulan=2&tahun=2026&limit=2';
+        $firstPage = $this->withToken($token)->getJson($baseUrl.'&page=1');
+
+        $firstPage->assertOk()
+            ->assertJsonPath('status', 200)
+            ->assertJsonPath('message', 'Berhasil')
+            ->assertJsonPath('meta.nama_data', 'MASYARAKAT_DILATIH')
+            ->assertJsonPath('meta.tahun', 2026)
+            ->assertJsonPath('meta.triwulan', 2)
+            ->assertJsonPath('meta.page', 1)
+            ->assertJsonPath('meta.limit', 2)
+            ->assertJsonPath('meta.total_data', 3)
+            ->assertJsonPath('meta.total_pages', 2)
+            ->assertJsonCount(2, 'data')
+            ->assertJsonPath('data.0.nama', 'Peserta Satu')
+            ->assertJsonPath('data.0.kusuka_status_pencarian', 'FOUND')
+            ->assertJsonPath('data.0.kusuka_no_kusuka', 'KUSUKA-001')
+            ->assertJsonPath('data.1.kusuka_status_pencarian', null);
+
+        $expectedKeys = [
+            ...QuarterlyTemplateParser::STANDARD_COLUMNS['MASYARAKAT_DILATIH'],
+            ...QuarterlyDataService::KUSUKA_COLUMNS,
+        ];
+        $this->assertSame($expectedKeys, array_keys($firstPage->json('data.0')));
+        $this->assertArrayNotHasKey('_row_id', $firstPage->json('data.0'));
+        $this->assertArrayNotHasKey('kusuka', $firstPage->json('data.0'));
+
+        $this->withToken($token)->getJson($baseUrl.'&page=2')
+            ->assertOk()
+            ->assertJsonPath('meta.page', 2)
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.nama', 'Peserta Tiga');
+    }
+
+    public function test_flat_data_endpoint_returns_empty_result_with_default_pagination(): void
+    {
+        $this->withToken($this->loginToken())
+            ->getJson('/api/v1/triwulan/data?nama_data=PESERTA_DIDIK&triwulan=1&tahun=2026')
+            ->assertOk()
+            ->assertJsonPath('meta.page', 1)
+            ->assertJsonPath('meta.limit', 100)
+            ->assertJsonPath('meta.total_data', 0)
+            ->assertJsonPath('meta.total_pages', 0)
+            ->assertJsonCount(0, 'data');
     }
 
     private function loginToken(): string

@@ -178,7 +178,7 @@
   * **Verifikasi:** Uji login dan pengambilan daftar data tersedia menggunakan Postman / cURL.
   * **Git Commit:** `feat(outbound-api): implement bearer token login and available quarterly data endpoint`
 
-- [ ] **Task 7.2: Outbound API Penarikan Data Triwulanan Flat (`GET /api/v1/triwulan/data`)**
+- [x] **Task 7.2: Outbound API Penarikan Data Triwulanan Flat (`GET /api/v1/triwulan/data`)**
   * Buat endpoint terproteksi Bearer Token `GET /api/v1/triwulan/data` dengan parameter wajib `nama_data` (`KELOMPOK_DISULUH`, `MASYARAKAT_DILATIH`, `PESERTA_DIDIK`), `triwulan`, `tahun`, serta paginasi (`page`, `limit`).
   * Kembalikan respons JSON berstruktur **flat** di mana seluruh kolom asli tabel triwulanan dan kolom `kusuka_*` berada sejajar di dalam objek tiap baris data.
   * **Verifikasi:** Uji penarikan data beserta paginasi menggunakan Postman / cURL dan pastikan struktur JSON *flat* sesuai PRD v1.1.
