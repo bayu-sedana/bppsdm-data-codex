@@ -41,7 +41,7 @@
             <a href="#" class="group rounded-2xl border border-slate-200 p-4 transition hover:border-teal-300 hover:bg-teal-50/40"><p class="font-semibold">Data Bulanan</p><p class="mt-1 text-sm leading-5 text-slate-500">Telusuri rekap data setiap satker dan periode.</p></a>
             @if($user->role !== 'viewer')<a href="#" class="group rounded-2xl border border-slate-200 p-4 transition hover:border-teal-300 hover:bg-teal-50/40"><p class="font-semibold">Data Triwulanan</p><p class="mt-1 text-sm leading-5 text-slate-500">Kelola BNBA dan hasil enrichment KUSUKA.</p></a>@endif
             @if($user->role === 'admin')<a href="{{ route('admin.users.index') }}" class="group rounded-2xl border border-slate-200 p-4 transition hover:border-teal-300 hover:bg-teal-50/40"><p class="font-semibold">Administrasi</p><p class="mt-1 text-sm leading-5 text-slate-500">Kelola akun, klien API, template, dan jadwal.</p></a>@endif
-            @if($user->role === 'pusat')<a href="{{ route('pusat.area') }}" class="group rounded-2xl border border-slate-200 p-4 transition hover:border-teal-300 hover:bg-teal-50/40"><p class="font-semibold">Unggah Data</p><p class="mt-1 text-sm leading-5 text-slate-500">Kirim data milik {{ $user->satker?->kode }} untuk diproses.</p></a>@endif
+            @if($user->role === 'pusat')<a href="{{ route('pusat.monthly-submissions.index') }}" class="group rounded-2xl border border-slate-200 p-4 transition hover:border-teal-300 hover:bg-teal-50/40"><p class="font-semibold">Unggah Data</p><p class="mt-1 text-sm leading-5 text-slate-500">Kirim data milik {{ $user->satker?->kode }} untuk diproses.</p></a>@endif
         </div>
     </article>
 

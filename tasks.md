@@ -109,7 +109,7 @@
   * **Verifikasi:** Download file hasil generate sebagai user Pusat, buka di Microsoft Excel, dan pastikan dropdown pilihan berfungsi serta baris periode sesuai bulan berjalan.
   * **Git Commit:** `feat(bulanan-download): generate dynamic monthly excel template with dropdown validations`
 
-- [ ] **Task 4.2: Background Worker Import Data Bulanan (All-or-Nothing + EAV Storage)**
+- [x] **Task 4.2: Background Worker Import Data Bulanan (All-or-Nothing + EAV Storage)**
   * Buat fitur upload data bulanan untuk user `Pusat` (cek jadwal aktif + dukung *replace* jika upload ulang di bulan yang sama) yang memicu job antrean `ImportMonthlyExcelJob` dan menampilkan status progress di UI.
   * Di dalam worker:
     * Validasi kesesuaian daftar nama *sheet* dan header kolom **baris ke-4** terhadap versi template aktif di DB.

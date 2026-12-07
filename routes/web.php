@@ -8,6 +8,7 @@ use App\Http\Controllers\Admin\QuarterlyTemplateController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\Pusat\MonthlySubmissionController;
 use App\Http\Controllers\Pusat\MonthlyTemplateDownloadController;
 use Illuminate\Support\Facades\Route;
 
@@ -42,5 +43,7 @@ Route::middleware('auth')->group(function () {
     Route::prefix('pusat')->name('pusat.')->middleware('role:pusat')->group(function () {
         Route::get('monthly-template', [MonthlyTemplateDownloadController::class, 'index'])->name('monthly-template.index');
         Route::get('monthly-template/download', [MonthlyTemplateDownloadController::class, 'download'])->name('monthly-template.download');
+        Route::get('monthly-submissions', [MonthlySubmissionController::class, 'index'])->name('monthly-submissions.index');
+        Route::post('monthly-submissions', [MonthlySubmissionController::class, 'store'])->name('monthly-submissions.store');
     });
 });

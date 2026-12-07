@@ -29,4 +29,9 @@ class MonthlyTemplate extends Model
     {
         return $this->hasMany(MonthlyTemplateSheet::class)->orderBy('sheet_index');
     }
+
+    public function submissions(): HasMany
+    {
+        return $this->hasMany(MonthlySubmission::class);
+    }
 }

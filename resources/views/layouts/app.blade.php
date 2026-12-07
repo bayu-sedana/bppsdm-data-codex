@@ -49,7 +49,7 @@
                             <a href="#" class="nav-link"><span>▥</span> Data Triwulanan</a>
                         @endif
                         @if(auth()->user()->role === 'pusat')
-                            <a href="{{ route('pusat.area') }}" class="nav-link"><span>⇧</span> Unggah Data</a>
+                            <a href="{{ route('pusat.monthly-submissions.index') }}" class="nav-link"><span>⇧</span> Unggah Data</a>
                         @endif
                     </div>
                 </div>

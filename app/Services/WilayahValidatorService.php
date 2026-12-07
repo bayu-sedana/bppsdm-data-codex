@@ -12,29 +12,53 @@ class WilayahValidatorService
      */
     public function validate(string $provinsi, string $kabKota, string $kecamatan, string $desa): array
     {
-        $normalized = [
-            'provinsi' => $this->normalize($provinsi),
-            'kab_kota' => $this->normalize($kabKota),
-            'kecamatan' => $this->normalize($kecamatan),
-            'desa' => $this->normalize($desa),
-        ];
+        /** @var array{provinsi: string, kab_kota: string, kecamatan: string, desa: string} $validated */
+        $validated = $this->validateAvailable([
+            'provinsi' => $provinsi,
+            'kab_kota' => $kabKota,
+            'kecamatan' => $kecamatan,
+            'desa' => $desa,
+        ]);
+
+        return $validated;
+    }
+
+    /**
+     * Validates the hierarchy represented by the supplied columns. Monthly sheets
+     * may stop at province, regency/city, or district level.
+     *
+     * @param  array{provinsi?: string, kab_kota?: string, kecamatan?: string, desa?: string}  $values
+     * @return array<string, string>
+     */
+    public function validateAvailable(array $values): array
+    {
+        $normalized = [];
+
+        foreach (['provinsi', 'kab_kota', 'kecamatan', 'desa'] as $level) {
+            if (array_key_exists($level, $values)) {
+                $normalized[$level] = $this->normalize($values[$level]);
+            }
+        }
+
+        if ($normalized === []) {
+            return [];
+        }
 
         $query = DB::table('master_wilayahs');
 
-        if (! (clone $query)->where('provinsi', $normalized['provinsi'])->exists()) {
-            throw new DomainException("Provinsi '{$normalized['provinsi']}' tidak ditemukan pada master wilayah.");
-        }
+        foreach ($normalized as $level => $value) {
+            $query->where($level, $value);
 
-        if (! (clone $query)->where('provinsi', $normalized['provinsi'])->where('kab_kota', $normalized['kab_kota'])->exists()) {
-            throw new DomainException("Kabupaten/Kota '{$normalized['kab_kota']}' tidak ditemukan di Provinsi '{$normalized['provinsi']}'.");
-        }
+            if (! (clone $query)->exists()) {
+                $labels = [
+                    'provinsi' => 'Provinsi',
+                    'kab_kota' => 'Kabupaten/Kota',
+                    'kecamatan' => 'Kecamatan',
+                    'desa' => 'Desa/Kelurahan',
+                ];
 
-        if (! (clone $query)->where('provinsi', $normalized['provinsi'])->where('kab_kota', $normalized['kab_kota'])->where('kecamatan', $normalized['kecamatan'])->exists()) {
-            throw new DomainException("Kecamatan '{$normalized['kecamatan']}' tidak ditemukan di Kabupaten/Kota '{$normalized['kab_kota']}'.");
-        }
-
-        if (! (clone $query)->where($normalized)->exists()) {
-            throw new DomainException("Desa/Kelurahan '{$normalized['desa']}' tidak ditemukan di Kecamatan '{$normalized['kecamatan']}'.");
+                throw new DomainException("{$labels[$level]} '{$value}' tidak sesuai dengan hierarki master wilayah.");
+            }
         }
 
         return $normalized;
