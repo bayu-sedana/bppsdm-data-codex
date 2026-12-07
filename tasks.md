@@ -123,7 +123,7 @@
 
 ## Fase 5: Alur Download Template, Background Import Triwulanan, & Enrichment API KUSUKA
 
-- [ ] **Task 5.1: Generator Download Template Excel Triwulanan untuk User Pusat**
+- [x] **Task 5.1: Generator Download Template Excel Triwulanan untuk User Pusat**
   * Buat halaman bagi user `Pusat` untuk memilih `Tahun` dan `Triwulan (1–4)` lalu mengunduh template triwulanan satkernya.
   * Sistem men-generate file `.xlsx` dengan **baris ke-2** terisi periode yang dipilih dan *dropdown* pilihan dari Tabel Source terbaru.
   * **Verifikasi:** Download template triwulanan setelah memilih periode dan cek hasilnya di Excel.
