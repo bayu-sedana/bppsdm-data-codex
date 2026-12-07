@@ -184,7 +184,7 @@
   * **Verifikasi:** Uji penarikan data beserta paginasi menggunakan Postman / cURL dan pastikan struktur JSON *flat* sesuai PRD v1.1.
   * **Git Commit:** `feat(outbound-api): implement paginated flat quarterly data retrieval endpoint`
 
-- [ ] **Task 7.3: Skrip Worker Laragon Windows 11 & End-to-End Verification**
+- [x] **Task 7.3: Skrip Worker Laragon Windows 11 & End-to-End Verification**
   * Buat file skrip `run-workers.bat` di root proyek untuk memudahkan menjalankan 2 worker antrean terpisah di Windows 11 Laragon (`--queue=excel-imports` dan `--queue=kusuka-enrichment`).
   * Lakukan pengujian menyeluruh dari awal hingga akhir (Upload Template → Download Template → Upload Data & Background Import → Enrichment KUSUKA → Export Web → Tarik Data via Outbound API).
   * **Git Commit:** `docs: add windows laragon queue worker script and finalize v1.0 release`
