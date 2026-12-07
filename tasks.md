@@ -172,7 +172,7 @@
 
 ## Fase 7: Outbound API untuk Sistem Eksternal & Finalisasi
 
-- [ ] **Task 7.1: Outbound API Autentikasi (`POST /api/auth/login`) & Daftar Data Tersedia (`GET /api/v1/triwulan/available`)**
+- [x] **Task 7.1: Outbound API Autentikasi (`POST /api/auth/login`) & Daftar Data Tersedia (`GET /api/v1/triwulan/available`)**
   * Buat endpoint `POST /api/auth/login` yang memvalidasi kredensial dari tabel `api_clients` dan mengembalikan respons JSON format JWT/Bearer Token lengkap dengan `token` dan `expired` (meniru format dokumentasi API KKP).
   * Buat endpoint terproteksi Bearer Token `GET /api/v1/triwulan/available?tahun=YYYY` yang mengembalikan daftar data triwulanan yang tersedia pada tahun tersebut (`nama_data`, `satker`, `tahun`, `triwulan`, `total_rows`, `enriched_rows`).
   * **Verifikasi:** Uji login dan pengambilan daftar data tersedia menggunakan Postman / cURL.
