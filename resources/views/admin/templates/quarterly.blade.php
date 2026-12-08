@@ -8,16 +8,15 @@
     <p class="mt-1 text-sm text-slate-500">Kelola template satu sheet dan referensi validasi untuk data triwulanan.</p>
 </div>
 
-<nav class="mb-6 flex gap-2" aria-label="Jenis template">
-    <a href="{{ route('admin.templates.monthly.index') }}" class="btn-secondary">Bulanan</a>
-    <a href="{{ route('admin.templates.quarterly.index') }}" class="btn-primary">Triwulanan</a>
+<nav class="mb-6 flex flex-wrap gap-2" aria-label="Jenis template">
+    <a href="{{ route('admin.templates.monthly.index') }}" class="btn-secondary min-h-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ocean-500 focus-visible:ring-offset-2">Bulanan</a>
+    <a href="{{ route('admin.templates.quarterly.index') }}" class="btn-primary min-h-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ocean-500 focus-visible:ring-offset-2">Triwulanan</a>
 </nav>
 
-<section class="grid gap-6 xl:grid-cols-[.72fr_1.28fr]">
-    <form method="POST" action="{{ route('admin.templates.quarterly.store') }}" enctype="multipart/form-data" class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
+<section>
+    <form method="POST" action="{{ route('admin.templates.quarterly.store') }}" enctype="multipart/form-data" class="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8">
         @csrf
-        <div class="flex size-12 items-center justify-center rounded-2xl bg-teal-50 text-xl text-teal-700">⇧</div>
-        <h3 class="mt-5 text-lg font-bold">Unggah versi terbaru</h3>
+        <h3 class="text-lg font-bold">Unggah versi terbaru</h3>
         <p class="mt-2 text-sm leading-6 text-slate-500">Kode dataset dibaca dari nama sheet visible. Versi lama tetap tersedia untuk periode sebelumnya.</p>
 
         <div class="mt-6">
@@ -25,7 +24,7 @@
             <select id="satker_id" name="satker_id" required class="form-input">
                 <option value="">Pilih satker</option>
                 @foreach($satkers as $satker)
-                    <option value="{{ $satker->id }}" @selected(old('satker_id') == $satker->id)>{{ $satker->kode }} — {{ $satker->nama }}</option>
+                    <option value="{{ $satker->id }}" @selected(old('satker_id') == $satker->id)>{{ $satker->kode }}, {{ $satker->nama }}</option>
                 @endforeach
             </select>
             @error('satker_id')<p class="form-error">{{ $message }}</p>@enderror
@@ -33,26 +32,16 @@
 
         <div class="mt-5">
             <label for="template_file" class="form-label">File template Excel</label>
-            <input id="template_file" name="template_file" type="file" accept=".xlsx,.xls" required class="block w-full rounded-xl border border-dashed border-slate-300 bg-slate-50 p-4 text-sm file:mr-4 file:rounded-lg file:border-0 file:bg-[#0b5363] file:px-4 file:py-2 file:font-semibold file:text-white">
+            <input id="template_file" name="template_file" type="file" accept=".xlsx,.xls" required class="block w-full rounded-xl border border-dashed border-slate-300 bg-slate-50 p-4 text-sm text-slate-600 outline-none transition file:mr-4 file:rounded-lg file:border-0 file:bg-ocean-700 file:px-4 file:py-2 file:font-semibold file:text-white hover:file:bg-ocean-900 focus-visible:ring-2 focus-visible:ring-ocean-500 focus-visible:ring-offset-2">
             @error('template_file')<p class="form-error">{{ $message }}</p>@enderror
         </div>
 
-        <button class="btn-primary mt-6">Unggah dan aktifkan</button>
+        <button class="btn-primary mt-6 min-h-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ocean-500 focus-visible:ring-offset-2">Unggah dan aktifkan</button>
     </form>
 
-    <aside class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-        <h3 class="font-bold">Pemetaan dataset</h3>
-        <dl class="mt-4 space-y-3 text-sm">
-            <div class="rounded-xl bg-slate-50 p-3"><dt class="font-bold text-slate-800">PUSLUH</dt><dd class="mt-1 text-slate-600">KELOMPOK_DISULUH, 24 kolom baku</dd></div>
-            <div class="rounded-xl bg-slate-50 p-3"><dt class="font-bold text-slate-800">PUSLAT</dt><dd class="mt-1 text-slate-600">MASYARAKAT_DILATIH, 21 kolom baku</dd></div>
-            <div class="rounded-xl bg-slate-50 p-3"><dt class="font-bold text-slate-800">PUSDIK</dt><dd class="mt-1 text-slate-600">PESERTA_DIDIK, 47 kolom baku</dd></div>
-            <div class="rounded-xl bg-slate-50 p-3"><dt class="font-bold text-slate-800">PUSSS</dt><dd class="mt-1 text-slate-600">Kode dan kolom dibaca dari template baru</dd></div>
-        </dl>
-        <p class="mt-5 rounded-xl bg-amber-50 p-4 text-sm leading-6 text-amber-800">Template wajib memiliki satu sheet visible. Nomor urut kolom pada baris 4–6 dipakai untuk memetakan Tabel Source ke kolom data.</p>
-    </aside>
 </section>
 
-<section class="mt-6 rounded-2xl border border-slate-200 bg-white shadow-sm">
+<section class="mt-6 rounded-xl border border-slate-200 bg-white">
     <div class="flex items-center justify-between border-b border-slate-100 px-6 py-5">
         <div><h3 class="font-bold">Template aktif</h3><p class="mt-1 text-sm text-slate-500">Versi terbaru yang dipakai untuk setiap dataset.</p></div>
         <span class="badge-neutral">{{ $templates->count() }} dataset</span>

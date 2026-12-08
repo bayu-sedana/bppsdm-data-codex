@@ -30,11 +30,13 @@ Route::middleware('auth')->group(function () {
 
     Route::middleware('role:admin,pusat,viewer')->group(function () {
         Route::get('/monthly-data', [MonthlyDataController::class, 'index'])->name('monthly-data.index');
+        Route::get('/monthly-data/options', [MonthlyDataController::class, 'options'])->name('monthly-data.options');
         Route::get('/monthly-data/export', [MonthlyDataController::class, 'export'])->name('monthly-data.export');
     });
 
     Route::middleware('role:admin,pusat')->group(function () {
         Route::get('/quarterly-data', [QuarterlyDataController::class, 'index'])->name('quarterly-data.index');
+        Route::get('/quarterly-data/options', [QuarterlyDataController::class, 'options'])->name('quarterly-data.options');
         Route::get('/quarterly-data/export', [QuarterlyDataController::class, 'export'])->name('quarterly-data.export');
     });
 

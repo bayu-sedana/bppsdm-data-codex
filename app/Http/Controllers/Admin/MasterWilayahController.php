@@ -15,9 +15,6 @@ class MasterWilayahController extends Controller
     public function index(): View
     {
         return view('admin.wilayah.index', [
-            'total' => DB::table('master_wilayahs')->count(),
-            'provinces' => DB::table('master_wilayahs')->distinct()->count('provinsi'),
-            'regencies' => DB::table('master_wilayahs')->select(['provinsi', 'kab_kota'])->distinct()->get()->count(),
             'lastUpdated' => DB::table('master_wilayahs')->max('updated_at'),
         ]);
     }

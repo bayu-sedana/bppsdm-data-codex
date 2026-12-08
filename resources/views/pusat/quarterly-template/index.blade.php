@@ -10,11 +10,11 @@
 </div>
 
 <section class="grid gap-6 lg:grid-cols-[1fr_.72fr]">
-    <article class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
+    <article class="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8">
         @if($template)
             <div class="flex flex-wrap items-start justify-between gap-4">
                 <div>
-                    <p class="text-xs font-bold uppercase tracking-[.15em] text-teal-700">Dataset aktif</p>
+                    <p class="text-xs font-bold uppercase tracking-[.15em] text-ocean-700">Dataset aktif</p>
                     <h3 class="mt-2 text-xl font-bold">{{ $template->nama_data }}</h3>
                     <p class="mt-1 text-sm text-slate-500">Template versi {{ $template->version }}</p>
                 </div>
@@ -22,7 +22,7 @@
             </div>
 
             @if($errors->any())
-                <div class="mt-5 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">{{ $errors->first() }}</div>
+                <div class="mt-5 rounded-xl border border-crimson-200 bg-crimson-50 p-4 text-sm text-crimson-900">{{ $errors->first() }}</div>
             @endif
 
             <form method="GET" action="{{ route('pusat.quarterly-template.download') }}" class="mt-7 grid gap-5 sm:grid-cols-2">
@@ -38,35 +38,35 @@
                         @endforeach
                     </select>
                 </div>
-                <button type="submit" class="btn-primary sm:col-span-2">Unduh template Excel</button>
+                <button type="submit" class="btn-primary min-h-11 sm:col-span-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ocean-500 focus-visible:ring-offset-2">Unduh template Excel</button>
             </form>
         @else
-            <div class="rounded-2xl bg-amber-50 p-5 text-amber-900">
+            <div class="rounded-2xl bg-garuda-50 p-5 text-garuda-900">
                 <p class="font-bold">Template aktif belum tersedia.</p>
                 <p class="mt-1 text-sm leading-6">Hubungi Administrator untuk mengunggah template triwulanan satker ini.</p>
             </div>
         @endif
     </article>
 
-    <aside class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+    <aside class="rounded-xl border border-slate-200 bg-white p-6">
         <h3 class="font-bold">Isi template</h3>
-        <ul class="mt-4 space-y-3 text-sm leading-6 text-slate-600">
-            <li>• Periode pada baris 2 mengikuti pilihan tahun dan triwulan.</li>
-            <li>• Tabel source diperbarui dari referensi yang tersimpan di database.</li>
-            <li>• Kolom referensi dilengkapi dropdown Excel.</li>
-            <li>• Nama sheet dan struktur kolom tidak boleh diubah.</li>
+        <ul class="mt-4 list-disc space-y-3 pl-5 text-sm leading-6 text-slate-600 marker:text-ocean-600">
+            <li>Periode pada baris 2 mengikuti pilihan tahun dan triwulan.</li>
+            <li>Tabel source diperbarui dari referensi yang tersimpan di database.</li>
+            <li>Kolom referensi dilengkapi dropdown Excel.</li>
+            <li>Nama sheet dan struktur kolom tidak boleh diubah.</li>
         </ul>
     </aside>
 </section>
 
 <section class="mt-6 grid gap-6 xl:grid-cols-[.8fr_1.2fr]">
-    <article class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-        <p class="text-xs font-bold uppercase tracking-[.15em] text-teal-700">Impor background</p>
+    <article class="rounded-2xl border border-slate-200 bg-white p-6">
+        <p class="text-xs font-bold uppercase tracking-[.15em] text-ocean-700">Impor background</p>
         <h3 class="mt-2 text-xl font-bold">Unggah data triwulanan</h3>
         <p class="mt-1 text-sm leading-6 text-slate-500">Data lama baru diganti setelah seluruh baris lolos validasi NIK dan wilayah.</p>
 
         @if(session('success'))
-            <div class="mt-5 rounded-xl border border-teal-200 bg-teal-50 p-4 text-sm text-teal-800">{{ session('success') }}</div>
+            <div class="mt-5 rounded-xl border border-ocean-200 bg-ocean-50 p-4 text-sm text-ocean-700">{{ session('success') }}</div>
         @endif
 
         @if($template && isset(\App\Services\QuarterlyTemplateParser::STANDARD_COLUMNS[$template->nama_data]))
@@ -88,26 +88,26 @@
                 </div>
                 <div>
                     <label for="file" class="form-label">Workbook yang sudah diisi</label>
-                    <input id="file" name="file" type="file" accept=".xlsx,.xls" class="form-input" required>
+                    <input id="file" name="file" type="file" accept=".xlsx,.xls" class="block w-full cursor-pointer rounded-xl border border-dashed border-slate-300 bg-slate-50 p-4 text-sm text-slate-600 outline-none transition file:mr-4 file:rounded-lg file:border-0 file:bg-ocean-700 file:px-4 file:py-2 file:font-semibold file:text-white hover:file:bg-ocean-900 focus-visible:ring-2 focus-visible:ring-ocean-500 focus-visible:ring-offset-2" required>
                     <p class="mt-2 text-xs text-slate-500">Dataset {{ $template->nama_data }}, maksimal 50 MB.</p>
                 </div>
-                <button class="btn-primary w-full" type="submit">Kirim ke antrean impor</button>
+                <button class="btn-primary min-h-11 w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ocean-500 focus-visible:ring-offset-2" type="submit">Kirim ke antrean impor</button>
             </form>
         @elseif($template)
-            <div class="mt-6 rounded-xl bg-amber-50 p-4 text-sm text-amber-800">Dataset ini belum memiliki tabel baku untuk impor.</div>
+            <div class="mt-6 rounded-xl bg-garuda-50 p-4 text-sm text-garuda-900">Dataset ini belum memiliki tabel baku untuk impor.</div>
         @else
-            <div class="mt-6 rounded-xl bg-amber-50 p-4 text-sm text-amber-800">Template aktif satker belum tersedia.</div>
+            <div class="mt-6 rounded-xl bg-garuda-50 p-4 text-sm text-garuda-900">Template aktif satker belum tersedia.</div>
         @endif
     </article>
 
-    <article class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+    <article class="overflow-hidden rounded-xl border border-slate-200 bg-white">
         <div class="border-b border-slate-200 px-6 py-5">
             <div class="flex items-center justify-between gap-4">
                 <div>
                     <h3 class="font-bold">Riwayat pemrosesan</h3>
                     <p class="mt-1 text-sm text-slate-500">Status 10 unggahan triwulanan terbaru.</p>
                 </div>
-                @if($isProcessing)<span class="badge-neutral">Memperbarui otomatis</span>@endif
+                @if($isProcessing)<span class="badge-neutral">Diperbarui otomatis tiap 5 detik</span>@endif
             </div>
         </div>
         <div class="divide-y divide-slate-100">
@@ -124,11 +124,11 @@
                         </span>
                     </div>
                     <div class="mt-4 h-2 overflow-hidden rounded-full bg-slate-100">
-                        <div class="h-full rounded-full {{ $submission->import_status === 'failed' ? 'bg-red-400' : 'bg-teal-500' }}" style="width: {{ $percentage }}%"></div>
+                        <div class="h-full rounded-full {{ $submission->import_status === 'failed' ? 'bg-crimson-600' : 'bg-ocean-600' }}" style="width: {{ $percentage }}%"></div>
                     </div>
                     <p class="mt-2 text-xs text-slate-500">{{ $submission->processed_rows }} dari {{ $submission->total_rows }} baris selesai</p>
                     @if($submission->error_message)
-                        <div class="mt-4 rounded-xl border border-red-100 bg-red-50 p-3 text-sm leading-6 text-red-700">{{ $submission->error_message }}</div>
+                        <div class="mt-4 rounded-xl border border-crimson-200 bg-crimson-50 p-3 text-sm leading-6 text-crimson-900">{{ $submission->error_message }}</div>
                     @endif
                 </div>
             @empty

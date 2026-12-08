@@ -4,11 +4,13 @@
 
 <div @class(['space-y-6', 'dashboard-center-tabs' => $isAdmin]) data-dashboard-center-tabs>
     @if($isAdmin)
-        <div class="overflow-x-auto rounded-2xl border border-slate-200 bg-white p-2 shadow-sm" role="tablist" aria-label="Pilih pusat data">
+        <div class="inline-flex max-w-full overflow-x-auto rounded-xl border border-marine-100 bg-white p-2" role="tablist" aria-label="Pilih pusat data">
             <div class="flex min-w-max gap-2">
                 @foreach($dashboardSections as $index => $section)
-                    @php($tabId = 'dashboard-tab-'.strtolower($section['satker']->kode))
-                    <button type="button" role="tab" aria-controls="{{ $tabId }}" aria-selected="{{ $index === 0 ? 'true' : 'false' }}" data-dashboard-tab="{{ $tabId }}" class="rounded-xl px-4 py-2.5 text-sm font-semibold transition {{ $index === 0 ? 'bg-[#0b5363] text-white' : 'text-slate-600 hover:bg-slate-100' }}">
+                    @php
+                        $tabId = 'dashboard-tab-'.strtolower($section['satker']->kode);
+                    @endphp
+                    <button type="button" role="tab" aria-controls="{{ $tabId }}" aria-selected="{{ $index === 0 ? 'true' : 'false' }}" data-dashboard-tab="{{ $tabId }}" class="min-h-11 rounded-xl px-4 py-2.5 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ocean-500 focus-visible:ring-offset-2 {{ $index === 0 ? 'bg-ocean-700 text-white' : 'text-slate-600 hover:bg-slate-100' }}">
                         {{ $section['satker']->kode }}
                     </button>
                 @endforeach
@@ -24,13 +26,13 @@
             $tabId = 'dashboard-tab-'.strtolower($satker->kode);
         @endphp
         <div id="{{ $tabId }}" role="tabpanel" data-dashboard-panel="{{ $tabId }}" @if($isAdmin && $index !== 0) hidden @endif>
-            <section class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+            <section class="overflow-hidden rounded-xl border border-slate-200 bg-white">
                 <div class="flex flex-col justify-between gap-4 border-b border-slate-200 px-5 py-5 sm:flex-row sm:items-center">
                     <div>
                         <h2 class="text-xl font-bold tracking-tight">Data Bulanan</h2>
                         <p class="mt-1 text-sm text-slate-500">10 riwayat unggah data bulanan terbaru milik {{ $satker->kode }}.</p>
                     </div>
-                    <a href="{{ route('monthly-data.index', $isAdmin ? ['satker_id' => $satker->id] : []) }}" class="btn-primary shrink-0">Manajemen Data Bulanan</a>
+                    <a href="{{ route('monthly-data.index', $isAdmin ? ['satker_id' => $satker->id] : []) }}" class="btn-primary min-h-11 shrink-0 focus-visible:ring-offset-2">Manajemen Data Bulanan</a>
                 </div>
                 <div class="overflow-x-auto">
                     <table class="data-table">
@@ -46,8 +48,8 @@
                                     <td class="whitespace-nowrap font-semibold text-slate-900">{{ sprintf('%02d/%04d', $submission->bulan, $submission->tahun) }}</td>
                                     <td class="whitespace-nowrap">{{ $submission->created_at->translatedFormat('d M Y, H:i') }}</td>
                                     <td><span class="{{ $statusClass }}">{{ $statusLabels[$submission->status] ?? str($submission->status)->headline() }}</span></td>
-                                    <td class="whitespace-nowrap">@if(in_array($submission->status, ['pending', 'processing'], true)){{ number_format($submission->processed_rows, 0, ',', '.') }} / {{ number_format($submission->total_rows, 0, ',', '.') }} baris ({{ $progress }}%)@else{{ number_format($submission->total_rows, 0, ',', '.') }} baris@endif</td>
-                                    <td class="max-w-sm text-sm text-slate-500">@if($submission->error_message)<span title="{{ $submission->error_message }}">{{ str($submission->error_message)->limit(100) }}</span>@else&mdash;@endif</td>
+                                    <td class="whitespace-nowrap">@if(in_array($submission->status, ['pending', 'processing'], true)){{ number_format($submission->processed_rows, 0, ',', '.') }} / {{ number_format($submission->total_rows, 0, ',', '.') }} baris ({{ $progress }}%)@else{{ number_format($submission->total_rows, 0, ',', '.') }} baris @endif</td>
+                                    <td class="max-w-sm text-sm text-slate-500">@if($submission->error_message)<span title="{{ $submission->error_message }}">{{ str($submission->error_message)->limit(100) }}</span>@else Belum tersedia @endif</td>
                                 </tr>
                             @empty
                                 <tr><td colspan="5" class="py-12 text-center text-slate-500">Belum ada data bulanan yang pernah diunggah.</td></tr>
@@ -57,13 +59,13 @@
                 </div>
             </section>
 
-            <section class="mt-6 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+            <section class="mt-6 overflow-hidden rounded-xl border border-slate-200 bg-white">
                 <div class="flex flex-col justify-between gap-4 border-b border-slate-200 px-5 py-5 sm:flex-row sm:items-center">
                     <div>
                         <h2 class="text-xl font-bold tracking-tight">Data Triwulan</h2>
                         <p class="mt-1 text-sm text-slate-500">10 riwayat unggah data triwulan terbaru milik {{ $satker->kode }}.</p>
                     </div>
-                    <a href="{{ route('quarterly-data.index', $isAdmin ? ['satker_id' => $satker->id] : []) }}" class="btn-primary shrink-0">Manajemen Data Triwulan</a>
+                    <a href="{{ route('quarterly-data.index', $isAdmin ? ['satker_id' => $satker->id] : []) }}" class="btn-primary min-h-11 shrink-0 focus-visible:ring-offset-2">Manajemen Data Triwulan</a>
                 </div>
                 <div class="overflow-x-auto">
                     <table class="data-table">
@@ -83,8 +85,8 @@
                                     <td class="whitespace-nowrap">{{ $submission->created_at->translatedFormat('d M Y, H:i') }}</td>
                                     <td><span class="{{ $importClass }}">{{ $importLabels[$submission->import_status] ?? str($submission->import_status)->headline() }}</span></td>
                                     <td><span class="{{ $enrichmentClass }}">{{ $enrichmentLabels[$submission->enrichment_status] ?? str($submission->enrichment_status)->headline() }}</span></td>
-                                    <td class="whitespace-nowrap">@if(in_array($submission->import_status, ['pending', 'processing'], true)){{ number_format($submission->processed_rows, 0, ',', '.') }} / {{ number_format($submission->total_rows, 0, ',', '.') }} baris ({{ $progress }}%)@else{{ number_format($submission->total_rows, 0, ',', '.') }} baris@endif</td>
-                                    <td class="max-w-sm text-sm text-slate-500">@if($submission->error_message)<span title="{{ $submission->error_message }}">{{ str($submission->error_message)->limit(100) }}</span>@else&mdash;@endif</td>
+                                    <td class="whitespace-nowrap">@if(in_array($submission->import_status, ['pending', 'processing'], true)){{ number_format($submission->processed_rows, 0, ',', '.') }} / {{ number_format($submission->total_rows, 0, ',', '.') }} baris ({{ $progress }}%)@else{{ number_format($submission->total_rows, 0, ',', '.') }} baris @endif</td>
+                                    <td class="max-w-sm text-sm text-slate-500">@if($submission->error_message)<span title="{{ $submission->error_message }}">{{ str($submission->error_message)->limit(100) }}</span>@else Belum tersedia @endif</td>
                                 </tr>
                             @empty
                                 <tr><td colspan="7" class="py-12 text-center text-slate-500">Belum ada data triwulan yang pernah diunggah.</td></tr>
@@ -108,7 +110,7 @@
                 tabs.forEach((item) => {
                     const active = item === tab;
                     item.setAttribute('aria-selected', active ? 'true' : 'false');
-                    item.classList.toggle('bg-[#0b5363]', active);
+                    item.classList.toggle('bg-ocean-700', active);
                     item.classList.toggle('text-white', active);
                     item.classList.toggle('text-slate-600', !active);
                 });

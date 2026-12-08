@@ -163,6 +163,29 @@ class DashboardTest extends TestCase
             ->assertSeeText('Kesalahan dashboard triwulan');
     }
 
+    public function test_admin_dashboard_shows_each_satker_in_its_own_tab_with_center_sections(): void
+    {
+        $satkerPusdik = Satker::query()->create(['kode' => 'PUSDIK', 'nama' => 'Pusat Pendidikan']);
+        $satkerPusluh = Satker::query()->create(['kode' => 'PUSLUH', 'nama' => 'Pusat Penyuluhan']);
+        $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
+
+        $response = $this->actingAs($admin)->get(route('dashboard'))
+            ->assertOk()
+            ->assertSeeText('PUSDIK')
+            ->assertSeeText('PUSLUH')
+            ->assertSeeText('Data Bulanan')
+            ->assertSeeText('Data Triwulan')
+            ->assertSee(route('monthly-data.index', ['satker_id' => $satkerPusdik->id]))
+            ->assertSee(route('quarterly-data.index', ['satker_id' => $satkerPusluh->id]))
+            ->assertDontSeeText('Satker terjangkau')
+            ->assertDontSeeText('Alur kerja utama')
+            ->assertDontSeeText('Status sistem');
+
+        $this->assertSame(2, substr_count($response->getContent(), 'role="tabpanel"'));
+        $this->assertSame(2, substr_count($response->getContent(), 'Belum ada data bulanan yang pernah diunggah.'));
+        $this->assertSame(2, substr_count($response->getContent(), 'Belum ada data triwulan yang pernah diunggah.'));
+    }
+
     public function test_viewer_dashboard_shows_four_monthly_sections_and_empty_states(): void
     {
         $this->createFourSatkers();
@@ -273,7 +296,7 @@ class DashboardTest extends TestCase
             'PUSLUH' => 'Pusat Penyuluhan Kelautan dan Perikanan',
             'PUSLAT' => 'Pusat Pelatihan Kelautan dan Perikanan',
             'PUSDIK' => 'Pusat Pendidikan Kelautan dan Perikanan',
-            'PUSSS' => 'Pusat Standardisasi Sistem dan Strategi',
+            'PUSSS' => 'Pusat Standarisasi dan Sertifikasi Sumber Daya Manusia Kelautan dan Perikanan',
         ])->map(fn (string $nama, string $kode) => Satker::query()->create(compact('kode', 'nama')));
     }
 }

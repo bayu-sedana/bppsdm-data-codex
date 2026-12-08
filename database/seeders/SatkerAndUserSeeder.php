@@ -15,7 +15,7 @@ class SatkerAndUserSeeder extends Seeder
             'PUSLUH' => 'Pusat Penyuluhan Kelautan dan Perikanan',
             'PUSLAT' => 'Pusat Pelatihan Kelautan dan Perikanan',
             'PUSDIK' => 'Pusat Pendidikan Kelautan dan Perikanan',
-            'PUSSS' => 'Pusat Standardisasi Sistem dan Strategi',
+            'PUSSS' => 'Pusat Standarisasi dan Sertifikasi Sumber Daya Manusia Kelautan dan Perikanan',
         ];
 
         foreach ($satkers as $kode => $nama) {

@@ -28,7 +28,7 @@ class MonthlyDataController extends Controller
             : ($filters['satker_id'] ?? null);
 
         $years = (clone $submissionsQuery)
-            ->when($selectedSatkerId, fn (Builder $query) => $query->where('satker_id', $selectedSatkerId))
+            ->where('satker_id', $selectedSatkerId)
             ->select('tahun')->distinct()->orderByDesc('tahun')->pluck('tahun');
 
         $selectedYear = isset($filters['tahun']) ? (int) $filters['tahun'] : null;
@@ -41,8 +41,8 @@ class MonthlyDataController extends Controller
         }
 
         $months = (clone $submissionsQuery)
-            ->when($selectedSatkerId, fn (Builder $query) => $query->where('satker_id', $selectedSatkerId))
-            ->when($selectedYear, fn (Builder $query) => $query->where('tahun', $selectedYear))
+            ->where('satker_id', $selectedSatkerId)
+            ->where('tahun', $selectedYear)
             ->select('bulan')->distinct()->orderByDesc('bulan')->pluck('bulan');
 
         $submission = null;
@@ -89,6 +89,40 @@ class MonthlyDataController extends Controller
             'satkers', 'years', 'months', 'submission', 'sheets', 'selectedSheet', 'rows',
             'selectedSatkerId', 'selectedYear', 'selectedMonth',
         ));
+    }
+
+    public function options(Request $request)
+    {
+        $filters = $request->validate([
+            'satker_id' => ['required', 'integer', 'exists:satkers,id'],
+            'tahun' => ['nullable', 'integer', 'between:2000,2100'],
+        ]);
+
+        $this->guardPusatSatker($request, (int) $filters['satker_id']);
+        $submissionsQuery = $this->scopedSuccessfulSubmissions($request)
+            ->where('satker_id', $filters['satker_id']);
+
+        $years = (clone $submissionsQuery)
+            ->select('tahun')
+            ->distinct()
+            ->orderByDesc('tahun')
+            ->pluck('tahun')
+            ->map(fn ($year) => (int) $year)
+            ->values();
+
+        $months = collect();
+        if (isset($filters['tahun'])) {
+            $months = (clone $submissionsQuery)
+                ->where('tahun', $filters['tahun'])
+                ->select('bulan')
+                ->distinct()
+                ->orderByDesc('bulan')
+                ->pluck('bulan')
+                ->map(fn ($month) => (int) $month)
+                ->values();
+        }
+
+        return response()->json(compact('years', 'months'));
     }
 
     public function export(Request $request, MonthlyDataExportService $exporter): BinaryFileResponse

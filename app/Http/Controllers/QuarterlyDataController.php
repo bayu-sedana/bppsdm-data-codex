@@ -8,7 +8,6 @@ use App\Services\QuarterlyDataExportService;
 use App\Services\QuarterlyDataService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
-use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
@@ -20,7 +19,6 @@ class QuarterlyDataController extends Controller
             'satker_id' => ['nullable', 'integer', 'exists:satkers,id'],
             'tahun' => ['nullable', 'integer', 'between:2000,2100'],
             'triwulan' => ['nullable', 'integer', 'between:1,4'],
-            'kusuka_status' => ['nullable', Rule::in(QuarterlyDataService::KUSUKA_STATUSES)],
         ]);
 
         $this->guardPusatSatker($request, isset($filters['satker_id']) ? (int) $filters['satker_id'] : null);
@@ -30,7 +28,6 @@ class QuarterlyDataController extends Controller
             : ($filters['satker_id'] ?? null);
         $selectedYear = isset($filters['tahun']) ? (int) $filters['tahun'] : null;
         $selectedQuarter = isset($filters['triwulan']) ? (int) $filters['triwulan'] : null;
-        $selectedStatus = $filters['kusuka_status'] ?? null;
 
         $years = (clone $submissionsQuery)
             ->when($selectedSatkerId, fn (Builder $query) => $query->where('satker_id', $selectedSatkerId))
@@ -61,7 +58,7 @@ class QuarterlyDataController extends Controller
 
             if ($submission && $dataService->dataset($submission->nama_data)) {
                 $columns = $dataService->columns($submission);
-                $rows = $dataService->query($submission, $selectedStatus)
+                $rows = $dataService->query($submission)
                     ->orderBy('data.id')
                     ->paginate(50)
                     ->withQueryString();
@@ -74,8 +71,42 @@ class QuarterlyDataController extends Controller
 
         return view('quarterly-data.index', compact(
             'satkers', 'years', 'quarters', 'submission', 'columns', 'rows',
-            'selectedSatkerId', 'selectedYear', 'selectedQuarter', 'selectedStatus',
+            'selectedSatkerId', 'selectedYear', 'selectedQuarter',
         ));
+    }
+
+    public function options(Request $request)
+    {
+        $filters = $request->validate([
+            'satker_id' => ['required', 'integer', 'exists:satkers,id'],
+            'tahun' => ['nullable', 'integer', 'between:2000,2100'],
+        ]);
+
+        $this->guardPusatSatker($request, (int) $filters['satker_id']);
+        $submissionsQuery = $this->scopedSuccessfulSubmissions($request)
+            ->where('satker_id', $filters['satker_id']);
+
+        $years = (clone $submissionsQuery)
+            ->select('tahun')
+            ->distinct()
+            ->orderByDesc('tahun')
+            ->pluck('tahun')
+            ->map(fn ($year) => (int) $year)
+            ->values();
+
+        $quarters = collect();
+        if (isset($filters['tahun'])) {
+            $quarters = (clone $submissionsQuery)
+                ->where('tahun', $filters['tahun'])
+                ->select('triwulan')
+                ->distinct()
+                ->orderBy('triwulan')
+                ->pluck('triwulan')
+                ->map(fn ($quarter) => (int) $quarter)
+                ->values();
+        }
+
+        return response()->json(compact('years', 'quarters'));
     }
 
     public function export(
@@ -87,7 +118,6 @@ class QuarterlyDataController extends Controller
             'satker_id' => ['required', 'integer', 'exists:satkers,id'],
             'tahun' => ['required', 'integer', 'between:2000,2100'],
             'triwulan' => ['required', 'integer', 'between:1,4'],
-            'kusuka_status' => ['nullable', Rule::in(QuarterlyDataService::KUSUKA_STATUSES)],
         ]);
         $this->guardPusatSatker($request, (int) $filters['satker_id']);
 
@@ -102,7 +132,7 @@ class QuarterlyDataController extends Controller
 
         ['path' => $path, 'filename' => $filename] = $exporter->generate(
             $submission,
-            $filters['kusuka_status'] ?? null,
+            null,
         );
 
         return response()->download($path, $filename)->deleteFileAfterSend(true);

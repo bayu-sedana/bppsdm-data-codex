@@ -9,77 +9,198 @@
         <p class="mt-1 text-sm text-slate-500">Pilih periode dan sheet untuk melihat data sesuai struktur template saat data diunggah.</p>
     </div>
     @if(auth()->user()->role === 'pusat')
-        <a href="{{ route('pusat.monthly-template.index') }}" class="btn-secondary">Template dan unggah data</a>
+        <a href="{{ route('pusat.monthly-template.index') }}" class="btn-secondary min-h-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ocean-500 focus-visible:ring-offset-2">Template dan unggah data</a>
     @endif
 </div>
 
-<section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-    <form method="GET" action="{{ route('monthly-data.index') }}" class="grid gap-4 md:grid-cols-2 xl:grid-cols-5 xl:items-end">
+<section class="rounded-2xl border border-slate-200 bg-white p-5">
+    <form method="GET" action="{{ route('monthly-data.index') }}" class="grid gap-4 md:grid-cols-2 xl:grid-cols-4 xl:items-end">
         <div>
             <label for="satker_id" class="form-label">Satker</label>
             <select id="satker_id" name="satker_id" class="form-input" @disabled(auth()->user()->role === 'pusat')>
                 @if(auth()->user()->role !== 'pusat')<option value="">Pilih satker</option>@endif
                 @foreach($satkers as $satker)
-                    <option value="{{ $satker->id }}" @selected((int) $selectedSatkerId === $satker->id)>{{ $satker->kode }} — {{ $satker->nama }}</option>
+                    <option value="{{ $satker->id }}" @selected((int) $selectedSatkerId === $satker->id)>{{ $satker->kode }}, {{ $satker->nama }}</option>
                 @endforeach
             </select>
             @if(auth()->user()->role === 'pusat')<input type="hidden" name="satker_id" value="{{ $selectedSatkerId }}">@endif
         </div>
         <div>
             <label for="tahun" class="form-label">Tahun</label>
-            <select id="tahun" name="tahun" class="form-input">
+            <select id="tahun" name="tahun" class="form-input" @disabled(! $selectedSatkerId)>
                 <option value="">Pilih tahun</option>
                 @foreach($years as $year)<option value="{{ $year }}" @selected((int) $selectedYear === (int) $year)>{{ $year }}</option>@endforeach
             </select>
         </div>
         <div>
             <label for="bulan" class="form-label">Bulan</label>
-            <select id="bulan" name="bulan" class="form-input">
+            <select id="bulan" name="bulan" class="form-input" @disabled(! $selectedSatkerId || ! $selectedYear)>
                 <option value="">Pilih bulan</option>
                 @foreach($months as $month)<option value="{{ $month }}" @selected((int) $selectedMonth === (int) $month)>{{ \Carbon\CarbonImmutable::create(2000, $month)->translatedFormat('F') }}</option>@endforeach
             </select>
         </div>
-        <div>
-            <label for="sheet_id" class="form-label">Sheet</label>
-            <select id="sheet_id" name="sheet_id" class="form-input">
-                @if($sheets->isEmpty())<option value="">Pilih periode dahulu</option>@endif
-                @foreach($sheets as $sheet)<option value="{{ $sheet->id }}" @selected($selectedSheet?->id === $sheet->id)>{{ $sheet->sheet_name }}</option>@endforeach
-            </select>
+        <div class="flex flex-wrap gap-3">
+            <button type="submit" class="btn-primary min-h-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ocean-500 focus-visible:ring-offset-2">Tampilkan data</button>
+            <a href="{{ route('monthly-data.index') }}" class="btn-secondary min-h-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ocean-500 focus-visible:ring-offset-2">Reset filter</a>
         </div>
-        <button type="submit" class="btn-primary h-[50px]">Tampilkan data</button>
     </form>
+    <p id="monthly-data-feedback" class="mt-3 hidden text-sm text-slate-500" role="status" aria-live="polite"></p>
 </section>
 
-@if($submission && $selectedSheet)
-    <section class="mt-6 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-        <div class="flex flex-col justify-between gap-4 border-b border-slate-200 px-5 py-5 lg:flex-row lg:items-center">
-            <div>
-                <div class="flex flex-wrap items-center gap-2">
-                    <h3 class="font-bold">{{ $selectedSheet->title_row_1 ?: $selectedSheet->sheet_name }}</h3>
-                    <span class="badge-neutral">{{ $selectedSheet->sheet_name }}</span>
+<script>
+    (() => {
+        const satker = document.getElementById('satker_id');
+        const tahun = document.getElementById('tahun');
+        const bulan = document.getElementById('bulan');
+        const optionsUrl = @json(route('monthly-data.options'));
+        const selectedYear = @json($selectedYear);
+        const selectedMonth = @json($selectedMonth);
+
+        const monthName = (month) => new Intl.DateTimeFormat('id-ID', { month: 'long' }).format(new Date(2000, month - 1, 1));
+
+        const setOptions = (select, placeholder, values, selectedValue = null, format = (value) => value) => {
+            select.replaceChildren(new Option(placeholder, ''));
+            values.forEach((value) => {
+                const option = new Option(format(value), value);
+                option.selected = String(value) === String(selectedValue ?? '');
+                select.add(option);
+            });
+        };
+
+        const loadOptions = async (preserveSelection = false) => {
+            const satkerId = satker?.value;
+            if (!satkerId) {
+                setOptions(tahun, 'Pilih tahun', []);
+                setOptions(bulan, 'Pilih bulan', []);
+                tahun.disabled = true;
+                bulan.disabled = true;
+                return;
+            }
+
+            const feedback = document.getElementById('monthly-data-feedback');
+            const setFeedback = (message = '', tone = 'text-slate-500') => {
+                feedback.textContent = message;
+                feedback.className = message ? `mt-3 text-sm ${tone}` : 'mt-3 hidden text-sm text-slate-500';
+            };
+
+            const params = new URLSearchParams({ satker_id: satkerId });
+            if (preserveSelection && tahun.value) params.set('tahun', tahun.value);
+
+            tahun.disabled = true;
+            bulan.disabled = true;
+            setFeedback('Memuat pilihan tahun dan bulan...');
+            try {
+                const response = await fetch(`${optionsUrl}?${params}`);
+                if (!response.ok) throw new Error('options request failed');
+
+                const data = await response.json();
+                const yearValue = preserveSelection ? (tahun.value || selectedYear) : null;
+                setOptions(tahun, 'Pilih tahun', data.years, yearValue);
+                tahun.disabled = false;
+
+                if (tahun.value) {
+                    const monthResponse = preserveSelection && params.has('tahun')
+                        ? response
+                        : await fetch(`${optionsUrl}?satker_id=${encodeURIComponent(satkerId)}&tahun=${encodeURIComponent(tahun.value)}`);
+                    if (!monthResponse.ok) throw new Error('months request failed');
+                    const monthData = preserveSelection && params.has('tahun') ? data : await monthResponse.json();
+                    setOptions(bulan, 'Pilih bulan', monthData.months, preserveSelection ? selectedMonth : null, monthName);
+                    bulan.disabled = false;
+                }
+                setFeedback('');
+            } catch {
+                setFeedback('Pilihan periode gagal dimuat. Coba pilih satker lagi.', 'text-crimson-600');
+            }
+        };
+
+        satker?.addEventListener('change', () => {
+            tahun.value = '';
+            bulan.value = '';
+            loadOptions(false);
+        });
+
+        tahun?.addEventListener('change', async () => {
+            setOptions(bulan, 'Pilih bulan', []);
+            bulan.disabled = !tahun.value;
+            if (!tahun.value || !satker?.value) return;
+
+            const feedback = document.getElementById('monthly-data-feedback');
+            feedback.textContent = 'Memuat pilihan bulan...';
+            feedback.className = 'mt-3 text-sm text-slate-500';
+            try {
+                const response = await fetch(`${optionsUrl}?satker_id=${encodeURIComponent(satker.value)}&tahun=${encodeURIComponent(tahun.value)}`);
+                if (!response.ok) throw new Error('months request failed');
+                const data = await response.json();
+                setOptions(bulan, 'Pilih bulan', data.months, null, monthName);
+                bulan.disabled = false;
+                feedback.textContent = '';
+                feedback.className = 'mt-3 hidden text-sm text-slate-500';
+            } catch {
+                feedback.textContent = 'Pilihan bulan gagal dimuat. Coba pilih tahun lagi.';
+                feedback.className = 'mt-3 text-sm text-crimson-600';
+            }
+        });
+
+        if (satker?.value) loadOptions(true);
+    })();
+</script>
+
+@if($submission)
+    <section class="mt-6 overflow-hidden rounded-xl border border-slate-200 bg-white">
+        <div class="border-b border-slate-200 px-5 py-5">
+            <div class="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
+                <div>
+                    <h3 class="font-bold">Pilih tabel data</h3>
+                    <p class="mt-1 text-sm text-slate-500">{{ $submission->satker->kode }} · {{ sprintf('%02d/%04d', $submission->bulan, $submission->tahun) }} · Template v{{ $submission->template->version }}</p>
                 </div>
-                <p class="mt-1 text-sm text-slate-500">{{ $submission->satker->kode }} · {{ sprintf('%02d/%04d', $submission->bulan, $submission->tahun) }} · Template v{{ $submission->template->version }}</p>
+                <span class="badge-neutral">{{ $sheets->count() }} tabel</span>
             </div>
-            <a href="{{ route('monthly-data.export', ['satker_id' => $submission->satker_id, 'tahun' => $submission->tahun, 'bulan' => $submission->bulan, 'sheet_id' => $selectedSheet->id]) }}" class="btn-primary">Export ke Excel</a>
+            <form method="GET" action="{{ route('monthly-data.index') }}" class="mt-5 flex flex-col gap-3 lg:flex-row lg:items-end">
+                <input type="hidden" name="satker_id" value="{{ $submission->satker_id }}">
+                <input type="hidden" name="tahun" value="{{ $submission->tahun }}">
+                <input type="hidden" name="bulan" value="{{ $submission->bulan }}">
+                <div class="min-w-0 flex-1">
+                    <label for="sheet_id" class="form-label">Nama tabel</label>
+                    <select id="sheet_id" name="sheet_id" class="form-input">
+                        @foreach($sheets as $sheet)
+                            <option value="{{ $sheet->id }}" @selected($selectedSheet?->id === $sheet->id)>{{ $sheet->title_row_1 ?: $sheet->sheet_name }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div class="flex flex-wrap gap-3">
+                    <button type="submit" class="btn-primary min-h-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ocean-500 focus-visible:ring-offset-2">Tampilkan tabel</button>
+                    @if($selectedSheet)
+                        <a href="{{ route('monthly-data.export', ['satker_id' => $submission->satker_id, 'tahun' => $submission->tahun, 'bulan' => $submission->bulan, 'sheet_id' => $selectedSheet->id]) }}" class="btn-secondary min-h-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ocean-500 focus-visible:ring-offset-2">Export ke Excel</a>
+                    @endif
+                </div>
+            </form>
         </div>
 
-        <div class="overflow-x-auto">
-            <table class="data-table">
-                <thead><tr><th class="sticky left-0 z-10 bg-slate-50">Baris</th>@foreach($selectedSheet->columns as $column)<th>{{ $column->column_name }}</th>@endforeach</tr></thead>
-                <tbody>
-                    @forelse($rows as $row)
-                        <tr><td class="sticky left-0 bg-white font-mono text-xs text-slate-400">{{ $row->row_number }}</td>@foreach($selectedSheet->columns as $column)<td class="whitespace-nowrap">{{ $row->values_by_column[$column->id] ?? '' }}</td>@endforeach</tr>
-                    @empty
-                        <tr><td colspan="{{ $selectedSheet->columns->count() + 1 }}" class="py-10 text-center text-slate-500">Sheet ini tidak memiliki baris data.</td></tr>
-                    @endforelse
-                </tbody>
-            </table>
-        </div>
-        @if($rows->hasPages())<div class="border-t border-slate-200 px-5 py-4">{{ $rows->links() }}</div>@endif
+        @if($selectedSheet)
+            <div class="border-b border-slate-200 px-5 py-5">
+                <div class="flex flex-wrap items-center gap-2">
+                    <h3 class="font-bold">{{ $selectedSheet->title_row_1 ?: $selectedSheet->sheet_name }}</h3>
+                </div>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="data-table">
+                    <thead><tr>@foreach($selectedSheet->columns as $column)<th>{{ $column->column_name }}</th>@endforeach</tr></thead>
+                    <tbody>
+                        @forelse($rows as $row)
+                            <tr>@foreach($selectedSheet->columns as $column)<td class="whitespace-nowrap">{{ $row->values_by_column[$column->id] ?? '' }}</td>@endforeach</tr>
+                        @empty
+                            <tr><td colspan="{{ $selectedSheet->columns->count() }}" class="py-10 text-center text-slate-500">Tabel ini tidak memiliki baris data.</td></tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </div>
+            @if($rows->hasPages())<div class="border-t border-slate-200 px-5 py-4">{{ $rows->links() }}</div>@endif
+        @endif
     </section>
+
 @elseif($selectedSatkerId && $selectedYear && $selectedMonth)
-    <div class="mt-6 rounded-2xl border border-amber-200 bg-amber-50 p-6 text-sm text-amber-800">Belum ada data bulanan yang berhasil diproses untuk periode tersebut.</div>
+    <div class="mt-6 rounded-xl border border-garuda-200 bg-garuda-50 p-6 text-sm text-garuda-900">Belum ada data bulanan yang berhasil diproses untuk periode tersebut.</div>
 @else
-    <div class="mt-6 rounded-2xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-500 shadow-sm">Pilih satker, tahun, dan bulan untuk menampilkan data.</div>
+    <div class="mt-6 rounded-xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-500">Pilih satker, tahun, dan bulan untuk menampilkan data.</div>
 @endif
 @endsection

@@ -47,6 +47,7 @@ class QuarterlyDataViewTest extends TestCase
                 'quarterly_submission_id' => $this->submissionA->id,
                 'no' => '1', 'nama' => 'Budi Latih', 'nik' => '3201010101010001',
                 'provinsi' => 'JAWA BARAT', 'kab_kota' => 'KOTA BANDUNG',
+                'link_sertifikat' => 'https://drive.google.com/file/d/sertifikat-budi/view?usp=sharing',
             ],
             [
                 'quarterly_submission_id' => $this->submissionA->id,
@@ -80,7 +81,7 @@ class QuarterlyDataViewTest extends TestCase
         ]);
     }
 
-    public function test_admin_can_browse_flat_data_and_filter_kusuka_status(): void
+    public function test_admin_can_browse_flat_data_without_kusuka_status_filter(): void
     {
         $parameters = [
             'satker_id' => $this->submissionA->satker_id,
@@ -95,15 +96,32 @@ class QuarterlyDataViewTest extends TestCase
             ->assertSee('Budi Latih')
             ->assertSee('Siti Latih')
             ->assertSee('KUSUKA-001')
-            ->assertSee('KUSUKA Status Pencarian');
+            ->assertSee('KUSUKA Status Pencarian')
+            ->assertSee('https://drive.google.com/...')
+            ->assertSee('Reset filter')
+            ->assertDontSee('Status KUSUKA');
+    }
 
-        $this->actingAs($this->admin)->get(route('quarterly-data.index', [
-            ...$parameters,
-            'kusuka_status' => 'FOUND',
-        ]))
+    public function test_quarterly_options_are_loaded_by_satker_then_year(): void
+    {
+        $this->actingAs($this->admin)
+            ->getJson(route('quarterly-data.options', ['satker_id' => $this->submissionA->satker_id]))
             ->assertOk()
-            ->assertSee('Budi Latih')
-            ->assertDontSee('Siti Latih');
+            ->assertJsonPath('years', [2026])
+            ->assertJsonPath('quarters', []);
+
+        $this->actingAs($this->admin)
+            ->getJson(route('quarterly-data.options', [
+                'satker_id' => $this->submissionA->satker_id,
+                'tahun' => 2026,
+            ]))
+            ->assertOk()
+            ->assertJsonPath('years', [2026])
+            ->assertJsonPath('quarters', [3]);
+
+        $this->actingAs($this->pusatA)
+            ->getJson(route('quarterly-data.options', ['satker_id' => $this->submissionB->satker_id]))
+            ->assertForbidden();
     }
 
     public function test_pusat_is_scoped_to_its_satker_and_viewer_is_forbidden(): void
@@ -134,10 +152,9 @@ class QuarterlyDataViewTest extends TestCase
             'satker_id' => $this->submissionA->satker_id,
             'tahun' => 2026,
             'triwulan' => 3,
-            'kusuka_status' => 'FOUND',
         ]));
 
-        $response->assertOk()->assertDownload('PRADATA-MQ-Triwulanan-PUSLAT-2026-TW3-MASYARAKAT_DILATIH-FOUND.xlsx');
+        $response->assertOk()->assertDownload('PRADATA-MQ-Triwulanan-PUSLAT-2026-TW3-MASYARAKAT_DILATIH.xlsx');
         $path = $response->baseResponse->getFile()->getPathname();
         $workbook = IOFactory::load($path);
         $sheet = $workbook->getActiveSheet();
@@ -149,7 +166,7 @@ class QuarterlyDataViewTest extends TestCase
         $this->assertSame('3201010101010001', $sheet->getCell('D5')->getFormattedValue());
         $this->assertSame('FOUND', $sheet->getCell('V5')->getFormattedValue());
         $this->assertSame('KUSUKA-001', $sheet->getCell('W5')->getFormattedValue());
-        $this->assertSame(5, $sheet->getHighestRow());
+        $this->assertSame(6, $sheet->getHighestRow());
         $this->assertSame('A5', $sheet->getFreezePane());
         $workbook->disconnectWorksheets();
     }

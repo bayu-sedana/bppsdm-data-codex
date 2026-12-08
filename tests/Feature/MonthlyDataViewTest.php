@@ -73,8 +73,13 @@ class MonthlyDataViewTest extends TestCase
                 ->assertOk()
                 ->assertSee('PUSLUH')
                 ->assertSee('PUSLAT')
+                ->assertSee('Jumlah menurut wilayah')
+                ->assertSee('Tampilkan tabel')
+                ->assertSee('Export ke Excel')
                 ->assertSee('Provinsi')
                 ->assertSee('JAWA BARAT')
+                ->assertDontSee('>Baris<')
+                ->assertDontSee('>DATA_01<')
                 ->assertSee('00123');
         }
     }
@@ -92,6 +97,25 @@ class MonthlyDataViewTest extends TestCase
             'tahun' => 2026,
             'bulan' => 11,
         ]))->assertForbidden();
+    }
+
+    public function test_period_options_are_loaded_by_satker_and_year(): void
+    {
+        $this->actingAs($this->admin)
+            ->getJson(route('monthly-data.options', ['satker_id' => $this->submissionA->satker_id]))
+            ->assertOk()
+            ->assertJsonPath('years', [2026])
+            ->assertJsonPath('months', []);
+
+        $this->actingAs($this->admin)
+            ->getJson(route('monthly-data.options', ['satker_id' => $this->submissionA->satker_id, 'tahun' => 2026]))
+            ->assertOk()
+            ->assertJsonPath('years', [2026])
+            ->assertJsonPath('months', [10]);
+
+        $this->actingAs($this->pusatA)
+            ->getJson(route('monthly-data.options', ['satker_id' => $this->submissionB->satker_id]))
+            ->assertForbidden();
     }
 
     public function test_excel_export_reconstructs_historical_headers_and_values(): void
