@@ -4,6 +4,7 @@ namespace App\Jobs;
 
 use App\Models\QuarterlySubmission;
 use App\Services\QuarterlyDataReadFilter;
+use App\Services\QuarterlyLinkValidatorService;
 use App\Services\QuarterlyTemplateParser;
 use App\Services\WilayahValidatorService;
 use DomainException;
@@ -28,6 +29,8 @@ class ImportQuarterlyExcelJob implements ShouldQueue
 
     public int $tries = 1;
 
+    public int $timeout = 3600;
+
     /** @var array<string, array{table: string, nik: string, number_row: int, data_start: int}> */
     private const DATASETS = [
         'KELOMPOK_DISULUH' => [
@@ -49,7 +52,7 @@ class ImportQuarterlyExcelJob implements ShouldQueue
         $this->onQueue('excel-imports');
     }
 
-    public function handle(WilayahValidatorService $wilayahValidator): void
+    public function handle(WilayahValidatorService $wilayahValidator, QuarterlyLinkValidatorService $linkValidator): void
     {
         $submission = $this->submission->fresh();
 
@@ -72,7 +75,7 @@ class ImportQuarterlyExcelJob implements ShouldQueue
                 ?? throw new DomainException("Dataset {$submission->nama_data} belum didukung untuk impor.");
             $columns = QuarterlyTemplateParser::STANDARD_COLUMNS[$submission->nama_data];
             $workbook = $this->loadWorkbook($submission, count($columns));
-            $rows = $this->parseAndValidate($workbook, $submission, $columns, $dataset, $wilayahValidator);
+            $rows = $this->parseAndValidate($workbook, $submission, $columns, $dataset, $wilayahValidator, $linkValidator);
             $totalRows = count($rows);
             $submission->update(['total_rows' => $totalRows]);
 
@@ -112,13 +115,15 @@ class ImportQuarterlyExcelJob implements ShouldQueue
 
                 $submission->update([
                     'import_status' => 'success',
-                    'enrichment_status' => 'pending',
+                    'enrichment_status' => config('services.kusuka.check_enabled', true) ? 'pending' : 'completed',
                     'error_message' => null,
                     'processed_rows' => $totalRows,
                 ]);
             }, 3);
 
-            EnrichKusukaNikJob::dispatch($submission->fresh());
+            if (config('services.kusuka.check_enabled', true)) {
+                EnrichKusukaNikJob::dispatch($submission->fresh());
+            }
         } catch (Throwable $exception) {
             if (! $exception instanceof DomainException) {
                 report($exception);
@@ -165,6 +170,7 @@ class ImportQuarterlyExcelJob implements ShouldQueue
         array $columns,
         array $dataset,
         WilayahValidatorService $wilayahValidator,
+        QuarterlyLinkValidatorService $linkValidator,
     ): array {
         $visibleSheets = array_values(array_filter(
             $workbook->getAllSheets(),
@@ -199,6 +205,7 @@ class ImportQuarterlyExcelJob implements ShouldQueue
         }
 
         $result = [];
+        $rowNumbers = [];
         foreach ($sheet->getRowIterator($dataset['data_start']) as $worksheetRow) {
             $rowNumber = $worksheetRow->getRowIndex();
             $values = array_fill(0, count($columns), '');
@@ -236,7 +243,11 @@ class ImportQuarterlyExcelJob implements ShouldQueue
             $this->applyNormalizedWilayah($submission->nama_data, $row, $normalized);
 
             $result[] = array_map(fn (string $value): ?string => $value !== '' ? $value : null, $row);
+            $rowNumbers[] = $rowNumber;
         }
+
+        $linkValidator->assertValid($submission->nama_data, $result, $rowNumbers);
+        $linkValidator->assertReachable($submission->nama_data, $result, $rowNumbers);
 
         return $result;
     }

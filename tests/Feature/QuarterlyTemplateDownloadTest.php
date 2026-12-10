@@ -7,6 +7,7 @@ use App\Models\Satker;
 use App\Models\User;
 use App\Services\QuarterlyTemplateGenerator;
 use App\Services\QuarterlyTemplateImporter;
+use App\Services\QuarterlyTemplateParser;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
 use PhpOffice\PhpSpreadsheet\IOFactory;
@@ -98,6 +99,98 @@ class QuarterlyTemplateDownloadTest extends TestCase
         } finally {
             @unlink($sourcePath);
         }
+    }
+
+    public function test_generator_limits_wilayah_dropdown_to_provinsi_and_kab_kota(): void
+    {
+        Storage::fake('local');
+        [$template, $sourcePath] = $this->importPesertaDidikTemplate();
+        $template->references()->delete();
+        $template->references()->createMany([
+            ['column_name' => 'desa_kel', 'allowed_value' => 'DAGO'],
+            ['column_name' => 'desa_kel', 'allowed_value' => 'AIRLANGGA'],
+            ['column_name' => 'kecamatan', 'allowed_value' => 'COBLONG'],
+            ['column_name' => 'kecamatan', 'allowed_value' => 'GUBENG'],
+            ['column_name' => 'provinsi', 'allowed_value' => 'JAWA BARAT'],
+            ['column_name' => 'provinsi', 'allowed_value' => 'JAWA TIMUR'],
+            ['column_name' => 'kota_kab', 'allowed_value' => 'KOTA BANDUNG'],
+            ['column_name' => 'kota_kab', 'allowed_value' => 'KOTA SURABAYA'],
+        ]);
+
+        $outputPath = app(QuarterlyTemplateGenerator::class)->generate($template, 2027, 3);
+
+        try {
+            $workbook = IOFactory::load($outputPath);
+            $sheet = $workbook->getSheetByName('PESERTA_DIDIK');
+
+            $this->assertSame('list', $sheet->getDataValidation('P6')->getType());
+            $this->assertSame('$AY$6:$AY$7', $sheet->getDataValidation('P6')->getFormula1());
+            $this->assertSame('P6:P100000', $sheet->getDataValidation('P6')->getSqref());
+            $this->assertSame('list', $sheet->getDataValidation('P9')->getType());
+            $this->assertSame('list', $sheet->getDataValidation('Q6')->getType());
+            $this->assertSame('$AZ$6:$AZ$7', $sheet->getDataValidation('Q6')->getFormula1());
+
+            $this->assertFalse($sheet->dataValidationExists('N6'));
+            $this->assertFalse($sheet->dataValidationExists('O6'));
+
+            $this->assertSame('JAWA BARAT', $sheet->getCell('AY6')->getValue());
+            $this->assertNull($sheet->getCell('AW6')->getValue());
+            $this->assertNull($sheet->getCell('AX6')->getValue());
+            $this->assertNull($sheet->getCell('AW8')->getValue());
+
+            $workbook->disconnectWorksheets();
+        } finally {
+            @unlink($outputPath);
+            @unlink($sourcePath);
+        }
+    }
+
+    /** @return array{QuarterlyTemplate, string} */
+    private function importPesertaDidikTemplate(): array
+    {
+        $satker = Satker::query()->create(['kode' => 'PUSDIK', 'nama' => 'Pusat Pendidikan']);
+        $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
+        $path = $this->makePesertaDidikWorkbook();
+        $template = app(QuarterlyTemplateImporter::class)->import($satker, $admin, $path, 'template.xlsx');
+
+        return [$template, $path];
+    }
+
+    private function makePesertaDidikWorkbook(): string
+    {
+        $workbook = new Spreadsheet;
+        $sheet = $workbook->getActiveSheet();
+        $sheet->setTitle('PESERTA_DIDIK');
+        $sheet->setCellValue('A1', 'Peserta Didik');
+        $sheet->setCellValue('A2', 'Periode: Triwulan 1 Tahun 2026');
+
+        $columnCount = count(QuarterlyTemplateParser::STANDARD_COLUMNS['PESERTA_DIDIK']);
+        for ($column = 1; $column <= $columnCount; $column++) {
+            $sheet->setCellValue([$column, 4], 'Kolom '.$column);
+            $sheet->setCellValue([$column, 5], $column);
+        }
+
+        $sources = [
+            14 => ['DAGO', 'AIRLANGGA'],
+            15 => ['COBLONG', 'GUBENG'],
+            16 => ['JAWA BARAT', 'JAWA TIMUR'],
+            17 => ['KOTA BANDUNG', 'KOTA SURABAYA'],
+        ];
+
+        foreach ($sources as $ordinal => $values) {
+            $sourceColumn = $columnCount + 2 + array_search($ordinal, array_keys($sources), true);
+            $sheet->setCellValue([$sourceColumn, 5], $ordinal);
+            foreach ($values as $offset => $value) {
+                $sheet->setCellValue([$sourceColumn, 6 + $offset], $value);
+                $sheet->setCellValue([$sourceColumn, 8 + $offset], $value);
+            }
+        }
+
+        $path = tempnam(sys_get_temp_dir(), 'quarterly-download-').'.xlsx';
+        (new Xlsx($workbook))->save($path);
+        $workbook->disconnectWorksheets();
+
+        return $path;
     }
 
     /** @return array{QuarterlyTemplate, string} */

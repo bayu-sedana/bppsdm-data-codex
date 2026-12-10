@@ -41,6 +41,15 @@ return [
         'password' => env('KUSUKA_API_PASSWORD'),
         'connect_timeout' => (int) env('KUSUKA_API_CONNECT_TIMEOUT', 5),
         'timeout' => (int) env('KUSUKA_API_TIMEOUT', 15),
+        'check_enabled' => (bool) env('KUSUKA_CHECK_ENABLED', true),
+    ],
+
+    'link_check' => [
+        'enabled' => (bool) env('LINK_CHECK_ENABLED', true),
+        'connect_timeout' => (int) env('LINK_CHECK_CONNECT_TIMEOUT', 5),
+        'timeout' => (int) env('LINK_CHECK_TIMEOUT', 10),
+        'concurrency' => (int) env('LINK_CHECK_CONCURRENCY', 10),
+        'user_agent' => env('LINK_CHECK_USER_AGENT', 'PRADATA-MQ Link Checker'),
     ],
 
 ];

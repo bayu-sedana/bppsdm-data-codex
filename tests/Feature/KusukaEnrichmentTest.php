@@ -112,6 +112,31 @@ class KusukaEnrichmentTest extends TestCase
         Http::assertSentCount(2);
     }
 
+    public function test_retry_is_rejected_when_kusuka_check_is_disabled(): void
+    {
+        Queue::fake();
+        config()->set('services.kusuka.check_enabled', false);
+
+        $this->actingAs($this->admin)
+            ->post(route('admin.kusuka-enrichment.retry'))
+            ->assertRedirect(route('admin.kusuka-enrichment.index'))
+            ->assertSessionHas('success', 'Pemeriksaan KUSUKA sedang dimatikan melalui KUSUKA_CHECK_ENABLED=false.');
+
+        Queue::assertNotPushed(EnrichKusukaNikJob::class);
+    }
+
+    public function test_disabled_kusuka_check_skips_api_calls_and_completes_submission(): void
+    {
+        config()->set('services.kusuka.check_enabled', false);
+        Http::fake();
+
+        (new EnrichKusukaNikJob($this->submission))->handle(app(KusukaApiService::class));
+
+        Http::assertNothingSent();
+        $this->assertSame('completed', $this->submission->fresh()->enrichment_status);
+        $this->assertDatabaseCount('kusuka_nik_caches', 0);
+    }
+
     public function test_worker_saves_flat_result_and_never_calls_found_nik_again(): void
     {
         Http::fake([

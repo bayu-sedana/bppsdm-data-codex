@@ -9,6 +9,7 @@ use App\Models\QuarterlySubmission;
 use App\Models\Satker;
 use App\Models\User;
 use App\Services\KusukaApiService;
+use App\Services\QuarterlyLinkValidatorService;
 use App\Services\WilayahValidatorService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -91,7 +92,10 @@ class QuarterlyEndToEndTest extends TestCase
             $this->assertSame('pending', $submission->import_status);
             Queue::assertPushedOn('excel-imports', ImportQuarterlyExcelJob::class);
 
-            (new ImportQuarterlyExcelJob($submission))->handle(app(WilayahValidatorService::class));
+            (new ImportQuarterlyExcelJob($submission))->handle(
+                app(WilayahValidatorService::class),
+                app(QuarterlyLinkValidatorService::class),
+            );
             $submission->refresh();
             $this->assertSame('success', $submission->import_status);
             $this->assertSame(1, $submission->total_rows);

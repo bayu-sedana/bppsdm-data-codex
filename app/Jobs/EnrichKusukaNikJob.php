@@ -74,6 +74,12 @@ class EnrichKusukaNikJob implements ShouldQueue
 
         $submission->update(['enrichment_status' => 'processing']);
 
+        if (! config('services.kusuka.check_enabled', true)) {
+            $submission->update(['enrichment_status' => 'completed']);
+
+            return;
+        }
+
         if ($this->currentNik === null) {
             $this->currentNik = $this->findNextEligibleNik($submission);
         }

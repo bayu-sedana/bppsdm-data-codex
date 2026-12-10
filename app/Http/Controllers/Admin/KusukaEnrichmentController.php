@@ -29,6 +29,11 @@ class KusukaEnrichmentController extends Controller
 
     public function retry(): RedirectResponse
     {
+        if (! config('services.kusuka.check_enabled', true)) {
+            return to_route('admin.kusuka-enrichment.index')
+                ->with('success', 'Pemeriksaan KUSUKA sedang dimatikan melalui KUSUKA_CHECK_ENABLED=false.');
+        }
+
         if (! $this->configured()) {
             return to_route('admin.kusuka-enrichment.index')
                 ->withErrors(['kusuka' => 'Kredensial KUSUKA_API_USERNAME dan KUSUKA_API_PASSWORD belum dikonfigurasi.']);

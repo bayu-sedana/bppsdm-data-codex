@@ -40,6 +40,7 @@ class QuarterlyTemplateGenerator
             $dataStartRow = $numberRow + 1;
             $separatorColumn = count($structure['columns']) + 1;
             $sourceColumns = $this->sourceColumns($sheet, $separatorColumn, $numberRow, $structure['columns']);
+            $lastExistingRow = max($dataStartRow, $sheet->getHighestDataRow());
 
             foreach ($sourceColumns as $columnName => $sourceColumn) {
                 $values = $template->references()
@@ -47,13 +48,12 @@ class QuarterlyTemplateGenerator
                     ->orderBy('id')
                     ->pluck('allowed_value')
                     ->all();
-                $lastExistingRow = max($dataStartRow, $sheet->getHighestDataRow());
 
                 for ($row = $dataStartRow; $row <= $lastExistingRow; $row++) {
                     $sheet->getCell([$sourceColumn, $row])->setValue(null);
                 }
 
-                if ($values === []) {
+                if ($values === [] || in_array($columnName, QuarterlyTemplateParser::MANUAL_WILAYAH_COLUMNS, true)) {
                     continue;
                 }
 
@@ -80,8 +80,7 @@ class QuarterlyTemplateGenerator
                     ->setFormula1("\${$sourceLetter}\${$dataStartRow}:\${$sourceLetter}\${$lastReferenceRow}");
 
                 $dataLetter = Coordinate::stringFromColumnIndex($dataColumn + 1);
-                $validation->setSqref("{$dataLetter}{$dataStartRow}:{$dataLetter}100000");
-                $sheet->setDataValidation("{$dataLetter}{$dataStartRow}", $validation);
+                $sheet->setDataValidation("{$dataLetter}{$dataStartRow}:{$dataLetter}100000", $validation);
             }
 
             $directory = storage_path('app/private/generated-quarterly');

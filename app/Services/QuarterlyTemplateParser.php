@@ -39,6 +39,17 @@ class QuarterlyTemplateParser
     ];
 
     /**
+     * Kolom desa/kecamatan yang diisi manual pada template hasil generate.
+     * Provinsi dan kabupaten/kota tetap memakai dropdown dari Tabel Source.
+     *
+     * @var array<int, string>
+     */
+    public const MANUAL_WILAYAH_COLUMNS = [
+        'kecamatan', 'kecamatan3', 'alamat_kecamatan',
+        'desa', 'desa_kel', 'desa_kel_2', 'alamat_desa',
+    ];
+
+    /**
      * @return array{nama_data: string, title: string, number_row: int, columns: array<int, string>, references: array<string, array<int, string>>}
      */
     public function parse(string $path): array

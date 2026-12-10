@@ -8,11 +8,13 @@ use App\Models\QuarterlySubmission;
 use App\Models\QuarterlyTemplate;
 use App\Models\Satker;
 use App\Models\User;
+use App\Services\QuarterlyLinkValidatorService;
 use App\Services\QuarterlyTemplateParser;
 use App\Services\WilayahValidatorService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use PhpOffice\PhpSpreadsheet\Cell\DataType;
@@ -73,6 +75,20 @@ class QuarterlyImportTest extends TestCase
             'kab_kota' => 'KOTA BANDUNG',
         ]);
         Queue::assertPushedOn('kusuka-enrichment', EnrichKusukaNikJob::class);
+    }
+
+    public function test_kusuka_check_can_be_disabled_during_import(): void
+    {
+        config()->set('services.kusuka.check_enabled', false);
+
+        $submission = $this->runImport('MASYARAKAT_DILATIH', [
+            $this->masyarakatRow('3201010101010001', 'Nama Pertama'),
+        ]);
+
+        $submission->refresh();
+        $this->assertSame('success', $submission->import_status);
+        $this->assertSame('completed', $submission->enrichment_status);
+        Queue::assertNotPushed(EnrichKusukaNikJob::class);
     }
 
     public function test_invalid_nik_fails_entire_import(): void
@@ -145,20 +161,114 @@ class QuarterlyImportTest extends TestCase
 
     public function test_kelompok_uses_row_seven_and_strict_nik_column(): void
     {
-        $row = array_fill(0, 24, '');
-        $row[0] = '1';
-        $row[3] = 'JAWA BARAT';
-        $row[4] = 'KOTA BANDUNG';
-        $row[5] = 'Kelompok Mina';
-        $row[7] = '3201010101010004';
+        Http::fake();
 
-        $submission = $this->runImport('KELOMPOK_DISULUH', [$row]);
+        $submission = $this->runImport('KELOMPOK_DISULUH', [
+            $this->kelompokRow('3201010101010004', 'Kelompok Mina', 'https://profil.example.test/mina'),
+        ]);
 
         $this->assertSame('success', $submission->fresh()->import_status);
         $this->assertDatabaseHas('quarterly_kelompok_disuluh', [
             'nama_kelompok' => 'Kelompok Mina',
             'nik_ketua_kelompok' => '3201010101010004',
+            'link_profil' => 'https://profil.example.test/mina',
         ]);
+    }
+
+    public function test_kelompok_links_are_required(): void
+    {
+        $submission = $this->runImport('KELOMPOK_DISULUH', [
+            $this->kelompokRow('3201010101010004', 'Kelompok Mina', ''),
+        ]);
+
+        $this->assertSame('failed', $submission->fresh()->import_status);
+        $this->assertStringContainsString(
+            'Sheet KELOMPOK_DISULUH baris 7 kolom link_profil: wajib diisi dengan tautan (URL)',
+            $submission->fresh()->error_message,
+        );
+        $this->assertDatabaseCount('quarterly_kelompok_disuluh', 0);
+    }
+
+    public function test_kelompok_links_must_be_valid_urls(): void
+    {
+        $submission = $this->runImport('KELOMPOK_DISULUH', [
+            $this->kelompokRow('3201010101010004', 'Kelompok Mina', 'bukan-url'),
+        ]);
+
+        $this->assertSame('failed', $submission->fresh()->import_status);
+        $this->assertStringContainsString(
+            'Sheet KELOMPOK_DISULUH baris 7 kolom link_profil: harus berupa tautan (URL) valid',
+            $submission->fresh()->error_message,
+        );
+        $this->assertDatabaseCount('quarterly_kelompok_disuluh', 0);
+    }
+
+    public function test_kelompok_links_must_be_reachable(): void
+    {
+        Http::fake(['*' => Http::response('', 404)]);
+
+        $submission = $this->runImport('KELOMPOK_DISULUH', [
+            $this->kelompokRow('3201010101010004', 'Kelompok Mina', 'https://profil.example.test/mina'),
+        ]);
+
+        $this->assertSame('failed', $submission->fresh()->import_status);
+        $this->assertStringContainsString(
+            'Sheet KELOMPOK_DISULUH baris 7 kolom link_profil: tidak dapat diakses (HTTP 404)',
+            $submission->fresh()->error_message,
+        );
+        $this->assertDatabaseCount('quarterly_kelompok_disuluh', 0);
+    }
+
+    public function test_kelompok_links_fall_back_to_get_when_head_is_rejected(): void
+    {
+        Http::fake(function ($request) {
+            return $request->method() === 'HEAD'
+                ? Http::response('', 405)
+                : Http::response('', 200);
+        });
+
+        $submission = $this->runImport('KELOMPOK_DISULUH', [
+            $this->kelompokRow('3201010101010004', 'Kelompok Mina', 'https://profil.example.test/mina'),
+        ]);
+
+        $this->assertSame('success', $submission->fresh()->import_status);
+        $this->assertDatabaseCount('quarterly_kelompok_disuluh', 1);
+    }
+
+    public function test_kelompok_links_cannot_repeat_within_a_row(): void
+    {
+        $submission = $this->runImport('KELOMPOK_DISULUH', [
+            $this->kelompokRow(
+                '3201010101010004',
+                'Kelompok Mina',
+                'https://contoh.example.test/sama',
+                'https://contoh.example.test/sama',
+            ),
+        ]);
+
+        $this->assertSame('failed', $submission->fresh()->import_status);
+        $this->assertStringContainsString(
+            'kolom link_pengesahan: tautan tidak boleh sama dengan kolom link_profil pada baris yang sama',
+            $submission->fresh()->error_message,
+        );
+        $this->assertDatabaseCount('quarterly_kelompok_disuluh', 0);
+    }
+
+    public function test_kelompok_links_cannot_repeat_across_rows(): void
+    {
+        $duplicate = 'https://profil.example.test/duplikat';
+
+        $submission = $this->runImport('KELOMPOK_DISULUH', [
+            $this->kelompokRow('3201010101010004', 'Kelompok Mina', $duplicate),
+            $this->kelompokRow('3201010101010005', 'Kelompok Tani', $duplicate),
+        ]);
+
+        $this->assertSame('failed', $submission->fresh()->import_status);
+        $this->assertStringContainsString(
+            'baris 8 kolom link_profil: tautan duplikat dengan baris 7 kolom link_profil',
+            $submission->fresh()->error_message,
+        );
+        $this->assertDatabaseCount('quarterly_kelompok_disuluh', 0);
     }
 
     public function test_pusat_upload_selects_period_and_dispatches_excel_job_without_cutoff(): void
@@ -207,7 +317,10 @@ class QuarterlyImportTest extends TestCase
             'uploaded_by' => $this->pusat->getKey(),
         ]);
 
-        (new ImportQuarterlyExcelJob($submission))->handle(app(WilayahValidatorService::class));
+        (new ImportQuarterlyExcelJob($submission))->handle(
+            app(WilayahValidatorService::class),
+            app(QuarterlyLinkValidatorService::class),
+        );
 
         return $submission;
     }
@@ -260,6 +373,27 @@ class QuarterlyImportTest extends TestCase
         $row[3] = $nik;
         $row[10] = 'JAWA BARAT';
         $row[11] = 'KOTA BANDUNG';
+
+        return $row;
+    }
+
+    /** @return array<int, string> */
+    private function kelompokRow(
+        string $nik,
+        string $name,
+        string $profile = 'https://profil.example.test/kelompok',
+        string $pengesahan = 'https://pengesahan.example.test/kelompok',
+        string $piagam = 'https://piagam.example.test/kelompok',
+    ): array {
+        $row = array_fill(0, 24, '');
+        $row[0] = '1';
+        $row[3] = 'JAWA BARAT';
+        $row[4] = 'KOTA BANDUNG';
+        $row[5] = $name;
+        $row[7] = $nik;
+        $row[21] = $profile;
+        $row[22] = $pengesahan;
+        $row[23] = $piagam;
 
         return $row;
     }

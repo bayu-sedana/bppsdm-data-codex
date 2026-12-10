@@ -45,6 +45,18 @@ run-workers.bat --check
 
 Worker harus tetap berjalan selama aplikasi menerima unggahan. Setelah deployment atau perubahan kode, tutup kedua jendela worker lalu jalankan kembali skrip.
 
+Set `KUSUKA_CHECK_ENABLED=false` di `.env` untuk mematikan pencarian NIK ke API KUSUKA. Submission yang diimpor tetap ditandai selesai, tetapi tidak ada panggilan API maupun cache NIK yang dibuat, dan tombol enrichment ulang di halaman admin tidak memproses apa pun.
+
+## Validasi tautan KELOMPOK_DISULUH
+
+Impor triwulanan `KELOMPOK_DISULUH` memeriksa kolom `link_profil`, `link_pengesahan`, dan `link_piagam` sebelum data disimpan:
+
+- Setiap kolom wajib berisi URL `http://` atau `https://` yang valid.
+- Setiap URL harus dapat diakses (status HTTP 2xx/3xx). Request `HEAD` diulang dengan `GET` bila server menolak metode `HEAD`.
+- Ketiga tautan pada satu baris tidak boleh sama, dan satu URL hanya boleh dipakai satu kali dalam satu dataset yang diunggah.
+
+Bila salah satu pemeriksaan gagal, seluruh impor ditandai gagal dan pesan error menyebutkan baris serta kolom yang bermasalah. Batas waktu dan konkurensi pemeriksaan dapat diatur melalui `LINK_CHECK_CONNECT_TIMEOUT`, `LINK_CHECK_TIMEOUT`, `LINK_CHECK_CONCURRENCY`, dan `LINK_CHECK_ENABLED` di `.env`.
+
 ## Outbound API
 
 Buat kredensial klien melalui menu admin **Klien API**. Login menggunakan:
