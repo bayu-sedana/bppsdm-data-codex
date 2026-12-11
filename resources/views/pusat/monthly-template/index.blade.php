@@ -50,6 +50,8 @@
         <h3 class="mt-2 text-xl font-bold">Unggah data bulanan</h3>
         <p class="mt-1 text-sm leading-6 text-slate-500">Data periode lama baru diganti setelah seluruh file lolos validasi.</p>
 
+        @include('partials.upload-limit-error', ['limitKey' => 'monthly_submission'])
+
         @if(session('success'))
             <div class="mt-5 rounded-xl border border-ocean-200 bg-ocean-50 p-4 text-sm text-ocean-700">{{ session('success') }}</div>
         @endif
@@ -63,8 +65,10 @@
                 @csrf
                 <div>
                     <label for="file" class="form-label">Workbook yang sudah diisi</label>
-                    <input id="file" name="file" type="file" accept=".xlsx,.xls" class="block w-full cursor-pointer rounded-xl border border-dashed border-slate-300 bg-slate-50 p-4 text-sm text-slate-600 outline-none transition file:mr-4 file:rounded-lg file:border-0 file:bg-ocean-700 file:px-4 file:py-2 file:font-semibold file:text-white hover:file:bg-ocean-900 focus-visible:ring-2 focus-visible:ring-ocean-500 focus-visible:ring-offset-2" required>
-                    <p class="mt-2 text-xs leading-5 text-slate-500">Gunakan template versi {{ $template->version }} untuk periode {{ $now->translatedFormat('F Y') }}. Maksimal 50 MB.</p>
+                    @php($uploadLimitMb = \App\Support\UploadLimit::megabytes('monthly_submission'))
+                    <input id="file" name="file" type="file" accept=".xlsx,.xls" data-max-kb="{{ $uploadLimitMb * 1024 }}" data-max-message="Ukuran berkas melebihi {{ $uploadLimitMb }} MB. Kompres atau pecah berkasnya, lalu kirim ulang." data-upload-error-target="#file-error" aria-describedby="file-hint file-error" class="block w-full cursor-pointer rounded-xl border border-dashed border-slate-300 bg-slate-50 p-4 text-sm text-slate-600 outline-none transition file:mr-4 file:rounded-lg file:border-0 file:bg-ocean-700 file:px-4 file:py-2 file:font-semibold file:text-white hover:file:bg-ocean-900 focus-visible:ring-2 focus-visible:ring-ocean-500 focus-visible:ring-offset-2" required>
+                    <p id="file-hint" class="mt-2 text-xs leading-5 text-slate-500">Gunakan template versi {{ $template->version }} untuk periode {{ $now->translatedFormat('F Y') }}. Maksimal {{ $uploadLimitMb }} MB.</p>
+                    <p id="file-error" class="form-error" aria-live="polite" hidden></p>
                 </div>
                 <button class="btn-primary min-h-11 w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ocean-500 focus-visible:ring-offset-2" type="submit">Kirim ke antrean impor</button>
             </form>
@@ -77,13 +81,17 @@
 
     <article class="overflow-hidden rounded-xl border border-slate-200 bg-white">
         <div class="border-b border-slate-200 px-6 py-5">
-            <div class="flex items-center justify-between gap-4">
+            <div class="flex flex-wrap items-center justify-between gap-3">
                 <div>
                     <h3 class="font-bold">Riwayat pemrosesan</h3>
                     <p class="mt-1 text-sm text-slate-500">Status 10 unggahan bulanan terbaru.</p>
                 </div>
-                @if($isProcessing)<span class="badge-neutral">Diperbarui otomatis tiap 5 detik</span>@endif
+                <div class="flex flex-wrap items-center gap-2">
+                    @if($isProcessing)<span class="badge-neutral">Sedang diproses</span>@endif
+                    <a href="{{ url()->current() }}" class="btn-secondary min-h-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ocean-500 focus-visible:ring-offset-2">Cek status</a>
+                </div>
             </div>
+            <p class="mt-3 text-xs text-slate-500">Terakhir dicek {{ now()->translatedFormat('H:i') }} WIB.</p>
         </div>
 
         <div class="divide-y divide-slate-100">
@@ -113,8 +121,4 @@
         </div>
     </article>
 </section>
-
-@if($isProcessing)
-<script>window.setTimeout(() => window.location.reload(), 5000);</script>
-@endif
 @endsection

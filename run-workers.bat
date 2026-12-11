@@ -26,7 +26,7 @@ if /I "%~1"=="--check" (
 )
 
 echo Menjalankan worker PRADATA-MQ...
-start "PRADATA-MQ Excel Imports" /D "%~dp0" "%ComSpec%" /k php artisan queue:work --queue=excel-imports --sleep=1 --tries=1 --timeout=0
+start "PRADATA-MQ Excel Imports" /D "%~dp0" "%ComSpec%" /k php -d memory_limit=2048M artisan queue:work --queue=excel-imports --sleep=1 --tries=1 --timeout=1800
 if errorlevel 1 (
     echo [ERROR] Worker excel-imports gagal dibuka.
     exit /b 1
@@ -38,5 +38,11 @@ if errorlevel 1 (
     exit /b 1
 )
 
-echo [OK] Dua jendela worker telah dibuka. Biarkan keduanya tetap berjalan.
+start "PRADATA-MQ Link Checks" /D "%~dp0" "%ComSpec%" /k php artisan queue:work --queue=link-checks --sleep=1 --tries=0 --timeout=130
+if errorlevel 1 (
+    echo [ERROR] Worker link-checks gagal dibuka.
+    exit /b 1
+)
+
+echo [OK] Tiga jendela worker telah dibuka. Biarkan semuanya tetap berjalan.
 endlocal

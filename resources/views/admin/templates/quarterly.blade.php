@@ -19,6 +19,8 @@
         <h3 class="text-lg font-bold">Unggah versi terbaru</h3>
         <p class="mt-2 text-sm leading-6 text-slate-500">Kode dataset dibaca dari nama sheet visible. Versi lama tetap tersedia untuk periode sebelumnya.</p>
 
+        @include('partials.upload-limit-error', ['limitKey' => 'quarterly_template'])
+
         <div class="mt-6">
             <label for="satker_id" class="form-label">Satker</label>
             <select id="satker_id" name="satker_id" required class="form-input">
@@ -32,7 +34,12 @@
 
         <div class="mt-5">
             <label for="template_file" class="form-label">File template Excel</label>
-            <input id="template_file" name="template_file" type="file" accept=".xlsx,.xls" required class="block w-full rounded-xl border border-dashed border-slate-300 bg-slate-50 p-4 text-sm text-slate-600 outline-none transition file:mr-4 file:rounded-lg file:border-0 file:bg-ocean-700 file:px-4 file:py-2 file:font-semibold file:text-white hover:file:bg-ocean-900 focus-visible:ring-2 focus-visible:ring-ocean-500 focus-visible:ring-offset-2">
+            @php
+                $uploadLimitMb = \App\Support\UploadLimit::megabytes('quarterly_template');
+            @endphp
+            <input id="template_file" name="template_file" type="file" accept=".xlsx,.xls" required data-max-kb="{{ $uploadLimitMb * 1024 }}" data-max-message="Ukuran berkas melebihi {{ $uploadLimitMb }} MB. Kompres atau pecah berkasnya, lalu kirim ulang." data-upload-error-target="#template_file-error" aria-describedby="template_file-hint template_file-error" class="block w-full rounded-xl border border-dashed border-slate-300 bg-slate-50 p-4 text-sm text-slate-600 outline-none transition file:mr-4 file:rounded-lg file:border-0 file:bg-ocean-700 file:px-4 file:py-2 file:font-semibold file:text-white hover:file:bg-ocean-900 focus-visible:ring-2 focus-visible:ring-ocean-500 focus-visible:ring-offset-2">
+            <p id="template_file-hint" class="mt-2 text-xs text-slate-500">Format .xlsx atau .xls, maksimal {{ $uploadLimitMb }} MB.</p>
+            <p id="template_file-error" class="form-error" aria-live="polite" hidden></p>
             @error('template_file')<p class="form-error">{{ $message }}</p>@enderror
         </div>
 

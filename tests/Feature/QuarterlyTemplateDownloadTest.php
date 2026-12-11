@@ -65,7 +65,9 @@ class QuarterlyTemplateDownloadTest extends TestCase
         try {
             $this->actingAs($pusat)->get(route('pusat.quarterly-template.index'))
                 ->assertOk()
-                ->assertSee('MASYARAKAT_DILATIH');
+                ->assertSee('MASYARAKAT_DILATIH')
+                ->assertSeeText('Cek status')
+                ->assertDontSee('window.location.reload', false);
 
             $this->actingAs($pusat)->get(route('pusat.quarterly-template.download', [
                 'tahun' => 2028,

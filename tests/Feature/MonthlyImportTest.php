@@ -9,6 +9,7 @@ use App\Models\MonthlyTemplate;
 use App\Models\Satker;
 use App\Models\User;
 use App\Services\MonthlyTemplateImporter;
+use App\Services\SpreadsheetWorkbookLoader;
 use App\Services\WilayahValidatorService;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -193,7 +194,10 @@ class MonthlyImportTest extends TestCase
             'uploaded_by' => $this->pusat->getKey(),
         ]);
 
-        (new ImportMonthlyExcelJob($submission))->handle(app(WilayahValidatorService::class));
+        (new ImportMonthlyExcelJob($submission))->handle(
+            app(WilayahValidatorService::class),
+            app(SpreadsheetWorkbookLoader::class),
+        );
 
         return $submission;
     }

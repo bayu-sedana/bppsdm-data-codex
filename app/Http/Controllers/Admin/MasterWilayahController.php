@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Services\MasterWilayahCsvImporter;
+use App\Support\UploadLimit;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -22,7 +23,11 @@ class MasterWilayahController extends Controller
     public function update(Request $request, MasterWilayahCsvImporter $importer): RedirectResponse
     {
         $validated = $request->validate([
-            'desa_csv' => ['required', 'file', 'mimes:csv,txt', 'max:20480'],
+            'desa_csv' => ['required', 'file', 'mimes:csv,txt', 'max:'.UploadLimit::kilobytes('master_wilayah_csv')],
+        ], [
+            'desa_csv.required' => 'File CSV wajib dipilih.',
+            'desa_csv.mimes' => 'File harus berformat .csv.',
+            'desa_csv.max' => UploadLimit::validationMessage('master_wilayah_csv'),
         ]);
 
         try {

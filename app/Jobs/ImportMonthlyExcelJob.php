@@ -5,6 +5,7 @@ namespace App\Jobs;
 use App\Models\MonthlyCell;
 use App\Models\MonthlyRow;
 use App\Models\MonthlySubmission;
+use App\Services\SpreadsheetWorkbookLoader;
 use App\Services\WilayahValidatorService;
 use DomainException;
 use Illuminate\Bus\Queueable;
@@ -14,7 +15,6 @@ use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
-use PhpOffice\PhpSpreadsheet\IOFactory;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 use RuntimeException;
@@ -26,12 +26,15 @@ class ImportMonthlyExcelJob implements ShouldQueue
 
     public int $tries = 1;
 
+    public int $timeout;
+
     public function __construct(public MonthlySubmission $submission)
     {
         $this->onQueue('excel-imports');
+        $this->timeout = (int) config('import.timeout', 1800);
     }
 
-    public function handle(WilayahValidatorService $wilayahValidator): void
+    public function handle(WilayahValidatorService $wilayahValidator, SpreadsheetWorkbookLoader $loader): void
     {
         $submission = $this->submission->fresh();
 
@@ -49,7 +52,7 @@ class ImportMonthlyExcelJob implements ShouldQueue
         $workbook = null;
 
         try {
-            $workbook = $this->loadWorkbook($submission);
+            $workbook = $this->loadWorkbook($submission, $loader);
             $parsedSheets = $this->parseAndValidate($workbook, $submission, $wilayahValidator);
             $totalRows = array_sum(array_map(fn (array $sheet): int => count($sheet['rows']), $parsedSheets));
             $submission->update(['total_rows' => $totalRows]);
@@ -113,22 +116,13 @@ class ImportMonthlyExcelJob implements ShouldQueue
         }
     }
 
-    private function loadWorkbook(MonthlySubmission $submission): Spreadsheet
+    private function loadWorkbook(MonthlySubmission $submission, SpreadsheetWorkbookLoader $loader): Spreadsheet
     {
         if (! $submission->file_path || ! Storage::disk('local')->exists($submission->file_path)) {
             throw new RuntimeException('File upload tidak ditemukan pada penyimpanan lokal.');
         }
 
-        $path = Storage::disk('local')->path($submission->file_path);
-
-        try {
-            $reader = IOFactory::createReaderForFile($path);
-            $reader->setReadDataOnly(false);
-
-            return $reader->load($path);
-        } catch (Throwable $exception) {
-            throw new RuntimeException('File Excel tidak dapat dibaca: '.$exception->getMessage(), previous: $exception);
-        }
+        return $loader->load(Storage::disk('local')->path($submission->file_path));
     }
 
     /**

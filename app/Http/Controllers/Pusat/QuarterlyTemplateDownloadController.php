@@ -3,11 +3,14 @@
 namespace App\Http\Controllers\Pusat;
 
 use App\Http\Controllers\Controller;
+use App\Jobs\CheckQuarterlyLinksJob;
 use App\Models\QuarterlySubmission;
 use App\Models\QuarterlyTemplate;
 use App\Services\QuarterlyTemplateGenerator;
 use Carbon\CarbonImmutable;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
@@ -17,16 +20,53 @@ class QuarterlyTemplateDownloadController extends Controller
     {
         $now = CarbonImmutable::now(config('app.timezone'));
 
+        $submissions = QuarterlySubmission::query()
+            ->where('satker_id', $request->user()->satker_id)
+            ->latest()
+            ->limit(10)
+            ->get();
+
         return view('pusat.quarterly-template.index', [
             'template' => $this->activeTemplate($request),
-            'submissions' => QuarterlySubmission::query()
-                ->where('satker_id', $request->user()->satker_id)
-                ->latest()
-                ->limit(10)
-                ->get(),
+            'submissions' => $submissions,
+            'linkFailures' => DB::table('quarterly_link_failures')
+                ->whereIn('quarterly_submission_id', $submissions->pluck('id'))
+                ->orderBy('id')
+                ->get()
+                ->groupBy('quarterly_submission_id'),
             'defaultYear' => $now->year,
             'defaultQuarter' => (int) ceil($now->month / 3),
         ]);
+    }
+
+    /**
+     * Menjadwalkan ulang pemeriksaan tautan dari awal untuk satu unggahan.
+     */
+    public function recheckLinks(Request $request, QuarterlySubmission $submission): RedirectResponse
+    {
+        abort_unless($submission->satker_id === $request->user()->satker_id, 403);
+
+        if ($submission->import_status !== 'success') {
+            return to_route('pusat.quarterly-template.index')
+                ->withErrors(['link_check' => 'Pemeriksaan tautan hanya tersedia untuk unggahan yang berhasil diimpor.']);
+        }
+
+        DB::table('quarterly_link_failures')
+            ->where('quarterly_submission_id', $submission->getKey())
+            ->delete();
+
+        $submission->update([
+            'link_check_status' => 'pending',
+            'link_check_cursor' => 0,
+            'link_check_total' => 0,
+            'link_check_failed' => 0,
+            'link_check_checked_at' => null,
+        ]);
+
+        CheckQuarterlyLinksJob::dispatch($submission);
+
+        return to_route('pusat.quarterly-template.index')
+            ->with('success', 'Pemeriksaan tautan dijadwalkan ulang dan berjalan di background.');
     }
 
     public function download(Request $request, QuarterlyTemplateGenerator $generator): BinaryFileResponse

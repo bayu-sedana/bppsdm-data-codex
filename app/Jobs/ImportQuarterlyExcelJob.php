@@ -6,7 +6,10 @@ use App\Models\QuarterlySubmission;
 use App\Services\QuarterlyDataReadFilter;
 use App\Services\QuarterlyLinkValidatorService;
 use App\Services\QuarterlyTemplateParser;
+use App\Services\SpreadsheetWorkbookLoader;
 use App\Services\WilayahValidatorService;
+use App\Support\NikNormalizer;
+use App\Support\QuarterlyImportLayout;
 use DomainException;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -17,7 +20,6 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
-use PhpOffice\PhpSpreadsheet\IOFactory;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 use RuntimeException;
@@ -29,31 +31,32 @@ class ImportQuarterlyExcelJob implements ShouldQueue
 
     public int $tries = 1;
 
-    public int $timeout = 3600;
+    public int $timeout;
 
-    /** @var array<string, array{table: string, nik: string, number_row: int, data_start: int}> */
-    private const DATASETS = [
-        'KELOMPOK_DISULUH' => [
-            'table' => 'quarterly_kelompok_disuluh', 'nik' => 'nik_ketua_kelompok',
-            'number_row' => 6, 'data_start' => 7,
-        ],
-        'MASYARAKAT_DILATIH' => [
-            'table' => 'quarterly_masyarakat_dilatih', 'nik' => 'nik',
-            'number_row' => 5, 'data_start' => 6,
-        ],
-        'PESERTA_DIDIK' => [
-            'table' => 'quarterly_peserta_didik', 'nik' => 'nik_kepala_keluarga',
-            'number_row' => 5, 'data_start' => 7,
-        ],
+    /**
+     * Kolom wilayah yang tidak diperiksa terhadap referensi template, karena
+     * hierarki master wilayah sudah menjadi acuan tunggalnya.
+     *
+     * @var array<int, string>
+     */
+    private const WILAYAH_REFERENCE_COLUMNS = [
+        'provinsi', 'kab_kota', 'kota_kab', 'kecamatan', 'desa', 'desa_kel',
     ];
 
     public function __construct(public QuarterlySubmission $submission)
     {
         $this->onQueue('excel-imports');
+        $this->timeout = (int) config('import.timeout', 1800);
     }
 
-    public function handle(WilayahValidatorService $wilayahValidator, QuarterlyLinkValidatorService $linkValidator): void
-    {
+    /** @var array<string, array{table: string, nik: string, number_row: int, data_start: int}> */
+    private const DATASETS = QuarterlyImportLayout::DATASETS;
+
+    public function handle(
+        WilayahValidatorService $wilayahValidator,
+        QuarterlyLinkValidatorService $linkValidator,
+        SpreadsheetWorkbookLoader $loader,
+    ): void {
         $submission = $this->submission->fresh();
 
         if (! $submission) {
@@ -66,7 +69,21 @@ class ImportQuarterlyExcelJob implements ShouldQueue
             'error_message' => null,
             'total_rows' => 0,
             'processed_rows' => 0,
+            'link_check_status' => 'pending',
+            'link_check_cursor' => 0,
+            'link_check_total' => 0,
+            'link_check_failed' => 0,
+            'link_check_checked_at' => null,
+            'failed_rows' => 0,
         ]);
+
+        DB::table('quarterly_link_failures')
+            ->where('quarterly_submission_id', $submission->getKey())
+            ->delete();
+
+        DB::table('quarterly_import_rows')
+            ->where('quarterly_submission_id', $submission->getKey())
+            ->delete();
 
         $workbook = null;
 
@@ -74,8 +91,16 @@ class ImportQuarterlyExcelJob implements ShouldQueue
             $dataset = self::DATASETS[$submission->nama_data]
                 ?? throw new DomainException("Dataset {$submission->nama_data} belum didukung untuk impor.");
             $columns = QuarterlyTemplateParser::STANDARD_COLUMNS[$submission->nama_data];
-            $workbook = $this->loadWorkbook($submission, count($columns));
-            $rows = $this->parseAndValidate($workbook, $submission, $columns, $dataset, $wilayahValidator, $linkValidator);
+            $workbook = $this->loadWorkbook($submission, count($columns), $loader);
+            $parsed = $this->parseAndValidate($workbook, $submission, $columns, $dataset, $wilayahValidator, $linkValidator);
+
+            if ($parsed['failure_count'] > 0) {
+                throw new DomainException(
+                    $this->failureSummary($submission, $parsed['failure_count'], $parsed['failure_samples']),
+                );
+            }
+
+            $rows = $parsed['rows'];
             $totalRows = count($rows);
             $submission->update(['total_rows' => $totalRows]);
 
@@ -118,11 +143,20 @@ class ImportQuarterlyExcelJob implements ShouldQueue
                     'enrichment_status' => config('services.kusuka.check_enabled', true) ? 'pending' : 'completed',
                     'error_message' => null,
                     'processed_rows' => $totalRows,
+                    'failed_rows' => 0,
                 ]);
+
+                DB::table('quarterly_import_rows')
+                    ->where('quarterly_submission_id', $submission->getKey())
+                    ->delete();
             }, 3);
 
             if (config('services.kusuka.check_enabled', true)) {
                 EnrichKusukaNikJob::dispatch($submission->fresh());
+            }
+
+            if (config('services.link_check.enabled', true) && $linkValidator->columnsFor($submission->nama_data) !== []) {
+                CheckQuarterlyLinksJob::dispatch($submission->fresh());
             }
         } catch (Throwable $exception) {
             if (! $exception instanceof DomainException) {
@@ -132,37 +166,28 @@ class ImportQuarterlyExcelJob implements ShouldQueue
             $submission->fresh()?->update([
                 'import_status' => 'failed',
                 'error_message' => $exception->getMessage(),
-                'processed_rows' => 0,
             ]);
         } finally {
             $workbook?->disconnectWorksheets();
         }
     }
 
-    private function loadWorkbook(QuarterlySubmission $submission, int $columnCount): Spreadsheet
+    private function loadWorkbook(QuarterlySubmission $submission, int $columnCount, SpreadsheetWorkbookLoader $loader): Spreadsheet
     {
         if (! $submission->file_path || ! Storage::disk('local')->exists($submission->file_path)) {
             throw new RuntimeException('File upload tidak ditemukan pada penyimpanan lokal.');
         }
 
-        $path = Storage::disk('local')->path($submission->file_path);
-
-        try {
-            $reader = IOFactory::createReaderForFile($path);
-            $reader->setReadDataOnly(false);
-            $reader->setReadEmptyCells(false);
-            $reader->setReadFilter(new QuarterlyDataReadFilter($columnCount));
-
-            return $reader->load($path);
-        } catch (Throwable $exception) {
-            throw new RuntimeException('File Excel tidak dapat dibaca: '.$exception->getMessage(), previous: $exception);
-        }
+        return $loader->load(
+            Storage::disk('local')->path($submission->file_path),
+            new QuarterlyDataReadFilter($columnCount),
+        );
     }
 
     /**
      * @param  array<int, string>  $columns
      * @param  array{table: string, nik: string, number_row: int, data_start: int}  $dataset
-     * @return array<int, array<string, string|null>>
+     * @return array{rows: array<int, array<string, string|null>>, row_numbers: array<int, int>, failure_count: int, failure_samples: array<int, array{row_number: int, gagal_import: string}>}
      */
     private function parseAndValidate(
         Spreadsheet $workbook,
@@ -206,6 +231,20 @@ class ImportQuarterlyExcelJob implements ShouldQueue
 
         $result = [];
         $rowNumbers = [];
+        $rowBuffer = [];
+        $failureCount = 0;
+        $failureSamples = [];
+        $seenLinks = [];
+        $references = $this->templateReferences($submission);
+        $wilayahMemo = [];
+
+        $examinedEstimate = max(0, $sheet->getHighestDataRow() - $dataset['data_start'] + 1);
+        $submission->update(['total_rows' => $examinedEstimate, 'processed_rows' => 0]);
+
+        $examined = 0;
+        $progressInterval = max(1, (int) config('import.progress_interval', 250));
+        $rowFlushSize = max(1, (int) config('import.chunk_size', 500));
+
         foreach ($sheet->getRowIterator($dataset['data_start']) as $worksheetRow) {
             $rowNumber = $worksheetRow->getRowIndex();
             $values = array_fill(0, count($columns), '');
@@ -228,46 +267,225 @@ class ImportQuarterlyExcelJob implements ShouldQueue
                 continue;
             }
 
-            $row = array_combine($columns, $values);
+            $examined++;
+
+            if ($examined % $progressInterval === 0) {
+                $submission->update(['processed_rows' => $examined]);
+            }
+
+            $rawRow = array_combine($columns, $values);
+            $row = $this->normalizeNikColumns($rawRow);
+            $errors = [];
+
             $nik = $row[$dataset['nik']];
             if (! preg_match('/^[0-9]{16}$/D', $nik)) {
-                throw new DomainException("Sheet {$submission->nama_data} baris {$rowNumber} kolom {$dataset['nik']}: NIK wajib tepat 16 digit angka.");
+                $errors[] = "kolom {$dataset['nik']}: NIK wajib tepat 16 digit angka";
             }
 
-            $wilayah = $this->wilayahValues($submission->nama_data, $row, $rowNumber);
-            try {
-                $normalized = $wilayahValidator->validateAvailable($wilayah);
-            } catch (DomainException $exception) {
-                throw new DomainException("Sheet {$submission->nama_data} baris {$rowNumber}: {$exception->getMessage()}", previous: $exception);
-            }
-            $this->applyNormalizedWilayah($submission->nama_data, $row, $normalized);
+            [$wilayah, $wilayahErrors] = $this->wilayahValues($submission->nama_data, $row);
+            $errors = [...$errors, ...$wilayahErrors];
 
-            $result[] = array_map(fn (string $value): ?string => $value !== '' ? $value : null, $row);
-            $rowNumbers[] = $rowNumber;
+            $normalized = [];
+            if ($wilayah !== []) {
+                $memoKey = implode('|', $wilayah);
+                if (! array_key_exists($memoKey, $wilayahMemo)) {
+                    $wilayahMemo[$memoKey] = $wilayahValidator->analyze($wilayah);
+                }
+                $analysis = $wilayahMemo[$memoKey];
+                $errors = [...$errors, ...$analysis['errors']];
+                $normalized = $analysis['normalized'];
+            }
+
+            $errors = [...$errors, ...$this->referenceErrors($row, $references)];
+            $errors = [
+                ...$errors,
+                ...$linkValidator->errors($submission->nama_data, $row, $rowNumber, $seenLinks),
+            ];
+
+            if ($errors !== []) {
+                $message = implode(' | ', $errors);
+                $failureCount++;
+
+                if (count($failureSamples) < 3) {
+                    $failureSamples[] = ['row_number' => $rowNumber, 'gagal_import' => $message];
+                }
+
+                $rowBuffer[] = ['row_number' => $rowNumber, 'payload' => $rawRow, 'gagal_import' => $message];
+            } else {
+                $this->applyNormalizedWilayah($submission->nama_data, $row, $normalized);
+
+                $result[] = array_map(fn (string $value): ?string => $value !== '' ? $value : null, $row);
+                $rowNumbers[] = $rowNumber;
+                $rowBuffer[] = ['row_number' => $rowNumber, 'payload' => $rawRow, 'gagal_import' => null];
+            }
+
+            if (count($rowBuffer) >= $rowFlushSize) {
+                $this->storeExaminedRows($submission, $rowBuffer);
+                $rowBuffer = [];
+            }
         }
 
-        $linkValidator->assertValid($submission->nama_data, $result, $rowNumbers);
-        $linkValidator->assertReachable($submission->nama_data, $result, $rowNumbers);
+        if ($rowBuffer !== []) {
+            $this->storeExaminedRows($submission, $rowBuffer);
+        }
 
-        return $result;
+        $submission->update(['total_rows' => $examined, 'processed_rows' => $examined, 'failed_rows' => $failureCount]);
+
+        return [
+            'rows' => $result,
+            'row_numbers' => $rowNumbers,
+            'failure_count' => $failureCount,
+            'failure_samples' => $failureSamples,
+        ];
+    }
+
+    /**
+     * Membuang kutip dan spasi tak terlihat di awal nilai pada kolom NIK.
+     *
+     * @param  array<string, string>  $row
+     * @return array<string, string>
+     */
+    private function normalizeNikColumns(array $row): array
+    {
+        foreach ($row as $column => $value) {
+            if (NikNormalizer::isNikColumn($column)) {
+                $row[$column] = NikNormalizer::normalize($value);
+            }
+        }
+
+        return $row;
     }
 
     /** @param array<string, string> $row @return array<string, string> */
-    private function wilayahValues(string $namaData, array $row, int $rowNumber): array
+    /**
+     * @param  array<string, string>  $row
+     * @return array{array<string, string>, array<int, string>} nilai wilayah dan kesalahan kolom kosong
+     */
+    private function wilayahValues(string $namaData, array $row): array
     {
         $mapping = match ($namaData) {
             'KELOMPOK_DISULUH', 'MASYARAKAT_DILATIH' => ['provinsi' => 'provinsi', 'kab_kota' => 'kab_kota'],
             'PESERTA_DIDIK' => ['provinsi' => 'provinsi', 'kab_kota' => 'kota_kab', 'kecamatan' => 'kecamatan', 'desa' => 'desa_kel'],
         };
+
         $wilayah = [];
+        $errors = [];
+
         foreach ($mapping as $level => $column) {
-            if ($row[$column] === '') {
-                throw new DomainException("Sheet {$namaData} baris {$rowNumber} kolom {$column}: wilayah wajib diisi.");
+            if (($row[$column] ?? '') === '') {
+                $errors[] = "kolom {$column}: wilayah wajib diisi";
+
+                continue;
             }
+
             $wilayah[$level] = $row[$column];
         }
 
-        return $wilayah;
+        return [$wilayah, $errors];
+    }
+
+    /**
+     * Referensi nilai yang sah untuk setiap kolom pada template aktif.
+     *
+     * @return array<string, array<string, true>>
+     */
+    private function templateReferences(QuarterlySubmission $submission): array
+    {
+        if (! $submission->quarterly_template_id) {
+            return [];
+        }
+
+        $references = [];
+
+        foreach (DB::table('quarterly_template_references')
+            ->where('quarterly_template_id', $submission->quarterly_template_id)
+            ->get(['column_name', 'allowed_value']) as $reference) {
+            $value = mb_strtoupper(trim((string) $reference->allowed_value), 'UTF-8');
+
+            if ($value !== '') {
+                $references[$reference->column_name][$value] = true;
+            }
+        }
+
+        return $references;
+    }
+
+    /**
+     * Memeriksa nilai baris terhadap referensi template. Kolom wilayah
+     * dikecualikan karena hierarki master wilayah menjadi acuan tunggalnya.
+     *
+     * @param  array<string, string>  $row
+     * @param  array<string, array<string, true>>  $references
+     * @return array<int, string>
+     */
+    private function referenceErrors(array $row, array $references): array
+    {
+        $errors = [];
+
+        foreach ($references as $column => $allowed) {
+            if (in_array($column, self::WILAYAH_REFERENCE_COLUMNS, true)) {
+                continue;
+            }
+
+            $value = trim((string) ($row[$column] ?? ''));
+
+            if ($value === '') {
+                continue;
+            }
+
+            if (! isset($allowed[mb_strtoupper($value, 'UTF-8')])) {
+                $errors[] = "kolom {$column}: nilai '{$value}' tidak terdaftar pada referensi";
+            }
+        }
+
+        return $errors;
+    }
+
+    /**
+     * Menyimpan baris yang diperiksa beserta nilai mentahnya. Nilai gagal_import
+     * null menandai baris yang lolos validasi.
+     *
+     * @param  array<int, array{row_number: int, payload: array<string, string>, gagal_import: string|null}>  $rows
+     */
+    private function storeExaminedRows(QuarterlySubmission $submission, array $rows): void
+    {
+        $timestamp = now();
+
+        foreach (array_chunk($rows, 250) as $chunk) {
+            DB::table('quarterly_import_rows')->insert(array_map(
+                fn (array $row): array => [
+                    'quarterly_submission_id' => $submission->getKey(),
+                    'row_number' => $row['row_number'],
+                    'payload' => json_encode($row['payload'], JSON_UNESCAPED_UNICODE),
+                    'gagal_import' => $row['gagal_import'],
+                    'created_at' => $timestamp,
+                    'updated_at' => $timestamp,
+                ],
+                $chunk,
+            ));
+        }
+    }
+
+    /**
+     * Ringkasan singkat untuk kolom error_message dengan pemisah garis
+     * vertikal, sejalan dengan isi kolom gagal_import pada berkas kerja.
+     *
+     * @param  array<int, array{row_number: int, gagal_import: string}>  $samples
+     */
+    private function failureSummary(QuarterlySubmission $submission, int $count, array $samples): string
+    {
+        $messages = array_map(
+            fn (array $sample): string => "Sheet {$submission->nama_data} baris {$sample['row_number']} {$sample['gagal_import']}",
+            $samples,
+        );
+
+        $summary = $count.' baris gagal validasi. '.implode(' | ', $messages);
+
+        if ($count > count($samples)) {
+            $summary .= ' | dan '.($count - count($samples)).' baris lainnya';
+        }
+
+        return $summary.'. Unduh berkas kerja untuk panduan perbaikan.';
     }
 
     /** @param array<string, string> $row @param array<string, string> $normalized */

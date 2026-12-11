@@ -50,6 +50,8 @@ return [
         'timeout' => (int) env('LINK_CHECK_TIMEOUT', 10),
         'concurrency' => (int) env('LINK_CHECK_CONCURRENCY', 10),
         'user_agent' => env('LINK_CHECK_USER_AGENT', 'PRADATA-MQ Link Checker'),
+        'chunk_size' => (int) env('LINK_CHECK_CHUNK_SIZE', 500),
+        'time_budget' => (int) env('LINK_CHECK_TIME_BUDGET', 100),
     ],
 
 ];

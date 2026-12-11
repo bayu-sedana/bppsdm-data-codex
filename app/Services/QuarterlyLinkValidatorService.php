@@ -22,6 +22,62 @@ class QuarterlyLinkValidatorService
     }
 
     /**
+     * Memeriksa tautan satu baris dan mengembalikan seluruh kesalahannya tanpa
+     * melempar exception. $seen dipakai lintas baris untuk mendeteksi tautan
+     * yang dipakai lebih dari sekali dalam satu dataset.
+     *
+     * @param  array<string, string|null>  $row
+     * @param  array<string, array{row: int, column: string}>  $seen
+     * @return array<int, string>
+     */
+    public function errors(string $namaData, array $row, int $rowNumber, array &$seen): array
+    {
+        $columns = $this->columnsFor($namaData);
+
+        if ($columns === []) {
+            return [];
+        }
+
+        $errors = [];
+        /** @var array<string, string> $rowLinks */
+        $rowLinks = [];
+
+        foreach ($columns as $column) {
+            $value = trim((string) ($row[$column] ?? ''));
+
+            if ($value === '') {
+                $errors[] = "kolom {$column}: wajib diisi dengan tautan (URL) yang dapat diakses";
+
+                continue;
+            }
+
+            if (! $this->isHttpUrl($value)) {
+                $errors[] = "kolom {$column}: harus berupa tautan (URL) valid dan diawali http:// atau https://";
+
+                continue;
+            }
+
+            $sameRowDuplicate = false;
+            foreach ($rowLinks as $otherColumn => $otherValue) {
+                if ($otherValue === $value) {
+                    $errors[] = "kolom {$column}: tautan tidak boleh sama dengan kolom {$otherColumn} pada baris yang sama";
+                    $sameRowDuplicate = true;
+                }
+            }
+
+            if (! $sameRowDuplicate && isset($seen[$value])) {
+                $previous = $seen[$value];
+                $errors[] = "kolom {$column}: tautan duplikat dengan baris {$previous['row']} kolom {$previous['column']}";
+            }
+
+            $rowLinks[$column] = $value;
+            $seen[$value] ??= ['row' => $rowNumber, 'column' => $column];
+        }
+
+        return $errors;
+    }
+
+    /**
      * Memastikan setiap kolom tautan terisi URL valid dan tidak ada tautan yang
      * dipakai lebih dari sekali, baik dalam satu baris maupun satu dataset.
      *
@@ -30,120 +86,63 @@ class QuarterlyLinkValidatorService
      */
     public function assertValid(string $namaData, array $rows, array $rowNumbers): void
     {
-        $columns = $this->columnsFor($namaData);
-
-        if ($columns === []) {
-            return;
-        }
-
-        /** @var array<string, array{row: int, column: string}> $seen */
         $seen = [];
 
         foreach ($rows as $index => $row) {
             $rowNumber = $rowNumbers[$index] ?? $index + 1;
-            /** @var array<string, string> $rowLinks */
-            $rowLinks = [];
+            $errors = $this->errors($namaData, $row, $rowNumber, $seen);
 
-            foreach ($columns as $column) {
-                $value = trim((string) ($row[$column] ?? ''));
-
-                if ($value === '') {
-                    throw new DomainException("Sheet {$namaData} baris {$rowNumber} kolom {$column}: wajib diisi dengan tautan (URL) yang dapat diakses.");
-                }
-
-                if (! $this->isHttpUrl($value)) {
-                    throw new DomainException("Sheet {$namaData} baris {$rowNumber} kolom {$column}: harus berupa tautan (URL) valid dan diawali http:// atau https://.");
-                }
-
-                foreach ($rowLinks as $otherColumn => $otherValue) {
-                    if ($otherValue === $value) {
-                        throw new DomainException("Sheet {$namaData} baris {$rowNumber} kolom {$column}: tautan tidak boleh sama dengan kolom {$otherColumn} pada baris yang sama.");
-                    }
-                }
-
-                if (isset($seen[$value])) {
-                    $previous = $seen[$value];
-                    throw new DomainException("Sheet {$namaData} baris {$rowNumber} kolom {$column}: tautan duplikat dengan baris {$previous['row']} kolom {$previous['column']}; setiap tautan hanya boleh dipakai satu kali dalam satu dataset.");
-                }
-
-                $rowLinks[$column] = $value;
-                $seen[$value] = ['row' => $rowNumber, 'column' => $column];
+            if ($errors !== []) {
+                throw new DomainException("Sheet {$namaData} baris {$rowNumber} {$errors[0]}.");
             }
         }
     }
 
     /**
-     * Memastikan seluruh tautan unik pada dataset dapat diakses melalui HTTP.
+     * Memeriksa keterjangkauan sekumpulan URL dan mengembalikan status final
+     * per URL. Nilai null berarti koneksi gagal.
      *
-     * @param  array<int, array<string, string|null>>  $rows
-     * @param  array<int, int>  $rowNumbers
+     * @param  array<int, string>  $urls
+     * @return array<string, int|null>
      */
-    public function assertReachable(string $namaData, array $rows, array $rowNumbers): void
+    public function checkUrls(array $urls): array
     {
-        $columns = $this->columnsFor($namaData);
+        $urls = array_values(array_unique($urls));
 
-        if ($columns === [] || ! config('services.link_check.enabled', true)) {
-            return;
+        if ($urls === []) {
+            return [];
         }
 
-        /** @var array<string, array{row: int, column: string}> $targets */
-        $targets = [];
-
-        foreach ($rows as $index => $row) {
-            foreach ($columns as $column) {
-                $url = trim((string) ($row[$column] ?? ''));
-
-                if ($url !== '' && ! isset($targets[$url])) {
-                    $targets[$url] = ['row' => $rowNumbers[$index] ?? $index + 1, 'column' => $column];
-                }
-            }
-        }
-
-        if ($targets === []) {
-            return;
-        }
-
-        $failures = [];
         $concurrency = max(1, (int) config('services.link_check.concurrency', 10));
         $chunkSize = max($concurrency * 5, 25);
+        $result = [];
 
-        foreach (array_chunk($targets, $chunkSize, true) as $chunk) {
-            $statuses = $this->requestLinks(array_keys($chunk), $concurrency);
+        foreach (array_chunk($urls, $chunkSize) as $chunk) {
+            $statuses = $this->requestLinks($chunk, $concurrency);
 
-            foreach ($chunk as $url => $target) {
+            foreach ($chunk as $url) {
                 $status = $statuses[$url] ?? null;
 
-                if ($status !== null && $status >= 200 && $status < 400) {
+                if ($this->isReachable($status)) {
+                    $result[$url] = $status;
+
                     continue;
                 }
 
                 $fallback = $this->requestStatus($url);
-
-                if ($fallback !== null && $fallback >= 200 && $fallback < 400) {
-                    continue;
-                }
-
-                $finalStatus = $fallback ?? $status;
-                $reason = $finalStatus === null
-                    ? 'tidak dapat diakses (koneksi gagal)'
-                    : "tidak dapat diakses (HTTP {$finalStatus})";
-
-                $failures[] = "Sheet {$namaData} baris {$target['row']} kolom {$target['column']}: {$reason}.";
+                $result[$url] = $this->isReachable($fallback) ? $fallback : ($fallback ?? $status);
             }
         }
 
-        if ($failures !== []) {
-            $message = implode(' ', array_slice($failures, 0, 5));
-
-            if (count($failures) > 5) {
-                $message .= ' dan '.(count($failures) - 5).' tautan lainnya.';
-            }
-
-            throw new DomainException($message);
-        }
+        return $result;
     }
 
-    private function isHttpUrl(string $value): bool
+    public function isReachable(?int $status): bool
+    {
+        return $status !== null && $status >= 200 && $status < 400;
+    }
+
+    public function isHttpUrl(string $value): bool
     {
         if (filter_var($value, FILTER_VALIDATE_URL) === false) {
             return false;

@@ -64,6 +64,49 @@ class WilayahValidatorService
         return $normalized;
     }
 
+    /**
+     * Memeriksa hierarki wilayah tanpa menghentikan pemeriksaan pada level
+     * pertama yang gagal, sehingga seluruh kesalahan satu baris dapat
+     * dilaporkan sekaligus.
+     *
+     * @param  array{provinsi?: string, kab_kota?: string, kecamatan?: string, desa?: string}  $values
+     * @return array{normalized: array<string, string>, errors: array<int, string>}
+     */
+    public function analyze(array $values): array
+    {
+        $normalized = [];
+
+        foreach (['provinsi', 'kab_kota', 'kecamatan', 'desa'] as $level) {
+            if (array_key_exists($level, $values)) {
+                $normalized[$level] = $this->normalize($values[$level]);
+            }
+        }
+
+        if ($normalized === []) {
+            return ['normalized' => [], 'errors' => []];
+        }
+
+        $labels = [
+            'provinsi' => 'Provinsi',
+            'kab_kota' => 'Kabupaten/Kota',
+            'kecamatan' => 'Kecamatan',
+            'desa' => 'Desa/Kelurahan',
+        ];
+
+        $query = DB::table('master_wilayahs');
+        $errors = [];
+
+        foreach ($normalized as $level => $value) {
+            $query->where($level, $value);
+
+            if (! (clone $query)->exists()) {
+                $errors[] = "{$labels[$level]} '{$value}' tidak sesuai dengan hierarki master wilayah";
+            }
+        }
+
+        return ['normalized' => $normalized, 'errors' => $errors];
+    }
+
     public function normalize(?string $value): string
     {
         return mb_strtoupper(trim((string) $value), 'UTF-8');

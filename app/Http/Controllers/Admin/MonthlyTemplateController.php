@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\MonthlyTemplate;
 use App\Models\Satker;
 use App\Services\MonthlyTemplateImporter;
+use App\Support\UploadLimit;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -29,7 +30,11 @@ class MonthlyTemplateController extends Controller
     {
         $validated = $request->validate([
             'satker_id' => ['required', 'integer', 'exists:satkers,id'],
-            'template_file' => ['required', 'file', 'mimes:xlsx,xls', 'max:30720'],
+            'template_file' => ['required', 'file', 'mimes:xlsx,xls', 'max:'.UploadLimit::kilobytes('monthly_template')],
+        ], [
+            'template_file.required' => 'File template wajib dipilih.',
+            'template_file.mimes' => 'File harus berformat .xlsx atau .xls.',
+            'template_file.max' => UploadLimit::validationMessage('monthly_template'),
         ]);
 
         $satker = Satker::query()->findOrFail($validated['satker_id']);

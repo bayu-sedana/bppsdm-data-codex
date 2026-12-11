@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Jobs\CheckQuarterlyLinksJob;
 use App\Jobs\EnrichKusukaNikJob;
 use App\Jobs\ImportQuarterlyExcelJob;
 use App\Models\QuarterlySubmission;
@@ -10,6 +11,7 @@ use App\Models\Satker;
 use App\Models\User;
 use App\Services\QuarterlyLinkValidatorService;
 use App\Services\QuarterlyTemplateParser;
+use App\Services\SpreadsheetWorkbookLoader;
 use App\Services\WilayahValidatorService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -100,7 +102,8 @@ class QuarterlyImportTest extends TestCase
 
         $submission->refresh();
         $this->assertSame('failed', $submission->import_status);
-        $this->assertSame(0, $submission->processed_rows);
+        $this->assertSame(2, $submission->total_rows);
+        $this->assertSame(2, $submission->processed_rows);
         $this->assertStringContainsString('NIK wajib tepat 16 digit angka', $submission->error_message);
         $this->assertDatabaseCount('quarterly_masyarakat_dilatih', 0);
         Queue::assertNotPushed(EnrichKusukaNikJob::class);
@@ -134,6 +137,26 @@ class QuarterlyImportTest extends TestCase
         $this->assertDatabaseCount('quarterly_masyarakat_dilatih', 1);
         $this->assertDatabaseHas('quarterly_masyarakat_dilatih', ['nama' => 'Data Baru']);
         $this->assertDatabaseMissing('quarterly_masyarakat_dilatih', ['nama' => 'Data Lama']);
+    }
+
+    public function test_peserta_didik_normalizes_secondary_nik_column(): void
+    {
+        $row = array_fill(0, 47, '');
+        $row[0] = 'Peserta Dua';
+        $row[13] = 'DAGO';
+        $row[14] = 'COBLONG';
+        $row[15] = 'JAWA BARAT';
+        $row[16] = 'KOTA BANDUNG';
+        $row[39] = "'3201010101010005";
+        $row[45] = "'3201010101010006";
+
+        $submission = $this->runImport('PESERTA_DIDIK', [$row]);
+
+        $this->assertSame('success', $submission->fresh()->import_status);
+        $this->assertDatabaseHas('quarterly_peserta_didik', [
+            'nik_kepala_keluarga' => '3201010101010005',
+            'nik_peserta_didik' => '3201010101010006',
+        ]);
     }
 
     public function test_peserta_validates_participant_region_but_skips_parent_region(): void
@@ -203,36 +226,75 @@ class QuarterlyImportTest extends TestCase
         $this->assertDatabaseCount('quarterly_kelompok_disuluh', 0);
     }
 
-    public function test_kelompok_links_must_be_reachable(): void
+    public function test_kelompok_cell_with_multiple_urls_is_rejected_with_row_and_column(): void
     {
-        Http::fake(['*' => Http::response('', 404)]);
-
         $submission = $this->runImport('KELOMPOK_DISULUH', [
-            $this->kelompokRow('3201010101010004', 'Kelompok Mina', 'https://profil.example.test/mina'),
+            $this->kelompokRow(
+                '3201010101010004',
+                'Kelompok Mina',
+                'https://profil.example.test/satu, https://profil.example.test/dua',
+            ),
         ]);
 
         $this->assertSame('failed', $submission->fresh()->import_status);
         $this->assertStringContainsString(
-            'Sheet KELOMPOK_DISULUH baris 7 kolom link_profil: tidak dapat diakses (HTTP 404)',
+            'Sheet KELOMPOK_DISULUH baris 7 kolom link_profil: harus berupa tautan (URL) valid',
             $submission->fresh()->error_message,
         );
         $this->assertDatabaseCount('quarterly_kelompok_disuluh', 0);
     }
 
-    public function test_kelompok_links_fall_back_to_get_when_head_is_rejected(): void
+    public function test_kelompok_accepts_nik_with_leading_apostrophe(): void
     {
-        Http::fake(function ($request) {
-            return $request->method() === 'HEAD'
-                ? Http::response('', 405)
-                : Http::response('', 200);
-        });
+        Http::fake(['*' => Http::response('', 200)]);
 
+        $submission = $this->runImport('KELOMPOK_DISULUH', [
+            $this->kelompokRow("'5108010507790011", 'Kelompok Mina'),
+        ]);
+
+        $this->assertSame('success', $submission->fresh()->import_status);
+        $this->assertDatabaseHas('quarterly_kelompok_disuluh', [
+            'nik_ketua_kelompok' => '5108010507790011',
+        ]);
+    }
+
+    public function test_kelompok_accepts_nik_with_typographic_apostrophe(): void
+    {
+        Http::fake(['*' => Http::response('', 200)]);
+
+        $submission = $this->runImport('KELOMPOK_DISULUH', [
+            $this->kelompokRow('’5108010507790012', 'Kelompok Tani'),
+        ]);
+
+        $this->assertSame('success', $submission->fresh()->import_status);
+        $this->assertDatabaseHas('quarterly_kelompok_disuluh', [
+            'nik_ketua_kelompok' => '5108010507790012',
+        ]);
+    }
+
+    public function test_nik_that_is_still_invalid_after_cleaning_is_rejected(): void
+    {
+        $submission = $this->runImport('KELOMPOK_DISULUH', [
+            $this->kelompokRow("'123456", 'Kelompok Mina'),
+        ]);
+
+        $this->assertSame('failed', $submission->fresh()->import_status);
+        $this->assertStringContainsString(
+            'kolom nik_ketua_kelompok: NIK wajib tepat 16 digit angka',
+            $submission->fresh()->error_message,
+        );
+        $this->assertDatabaseCount('quarterly_kelompok_disuluh', 0);
+    }
+
+    public function test_kelompok_link_reachability_is_checked_in_the_background(): void
+    {
         $submission = $this->runImport('KELOMPOK_DISULUH', [
             $this->kelompokRow('3201010101010004', 'Kelompok Mina', 'https://profil.example.test/mina'),
         ]);
 
         $this->assertSame('success', $submission->fresh()->import_status);
-        $this->assertDatabaseCount('quarterly_kelompok_disuluh', 1);
+        $this->assertSame('pending', $submission->fresh()->link_check_status);
+        Queue::assertPushedOn('link-checks', CheckQuarterlyLinksJob::class);
     }
 
     public function test_kelompok_links_cannot_repeat_within_a_row(): void
@@ -320,6 +382,7 @@ class QuarterlyImportTest extends TestCase
         (new ImportQuarterlyExcelJob($submission))->handle(
             app(WilayahValidatorService::class),
             app(QuarterlyLinkValidatorService::class),
+            app(SpreadsheetWorkbookLoader::class),
         );
 
         return $submission;

@@ -69,14 +69,16 @@
                 </div>
                 <div class="overflow-x-auto">
                     <table class="data-table">
-                        <thead><tr><th>Nama data</th><th>Periode</th><th>Waktu upload</th><th>Status impor</th><th>Enrichment</th><th>Baris / progres</th><th>Keterangan</th></tr></thead>
+                        <thead><tr><th>Nama data</th><th>Periode</th><th>Waktu upload</th><th>Status impor</th><th>Enrichment</th><th>Tautan</th><th>Baris / progres</th><th>Keterangan</th></tr></thead>
                         <tbody>
                             @forelse($quarterlySubmissions as $submission)
                                 @php
                                     $importLabels = ['pending' => 'Menunggu', 'processing' => 'Diproses', 'success' => 'Berhasil', 'failed' => 'Gagal'];
                                     $enrichmentLabels = ['pending' => 'Menunggu', 'processing' => 'Diproses', 'completed' => 'Selesai'];
+                                    $linkLabels = ['pending' => 'Menunggu', 'processing' => 'Diperiksa', 'completed' => 'Valid', 'failed' => 'Bermasalah'];
                                     $importClass = $submission->import_status === 'success' ? 'badge-success' : ($submission->import_status === 'failed' ? 'badge-danger' : 'badge-neutral');
                                     $enrichmentClass = $submission->enrichment_status === 'completed' ? 'badge-success' : 'badge-neutral';
+                                    $linkClass = $submission->link_check_status === 'completed' ? 'badge-success' : ($submission->link_check_status === 'failed' ? 'badge-danger' : 'badge-neutral');
                                     $progress = $submission->total_rows > 0 ? min(100, (int) round(($submission->processed_rows / $submission->total_rows) * 100)) : 0;
                                 @endphp
                                 <tr>
@@ -85,11 +87,19 @@
                                     <td class="whitespace-nowrap">{{ $submission->created_at->translatedFormat('d M Y, H:i') }}</td>
                                     <td><span class="{{ $importClass }}">{{ $importLabels[$submission->import_status] ?? str($submission->import_status)->headline() }}</span></td>
                                     <td><span class="{{ $enrichmentClass }}">{{ $enrichmentLabels[$submission->enrichment_status] ?? str($submission->enrichment_status)->headline() }}</span></td>
-                                    <td class="whitespace-nowrap">@if(in_array($submission->import_status, ['pending', 'processing'], true)){{ number_format($submission->processed_rows, 0, ',', '.') }} / {{ number_format($submission->total_rows, 0, ',', '.') }} baris ({{ $progress }}%)@else{{ number_format($submission->total_rows, 0, ',', '.') }} baris @endif</td>
+                                    <td class="whitespace-nowrap">
+                                        @if($submission->import_status === 'success')
+                                            <span class="{{ $linkClass }}">{{ $linkLabels[$submission->link_check_status] ?? str($submission->link_check_status)->headline() }}</span>
+                                            @if($submission->link_check_failed > 0)<br><span class="text-xs text-slate-500">{{ number_format($submission->link_check_failed, 0, ',', '.') }} tautan</span>@endif
+                                        @else
+                                            <span class="text-slate-400">Belum diperiksa</span>
+                                        @endif
+                                    </td>
+                                    <td class="whitespace-nowrap">@if(in_array($submission->import_status, ['pending', 'processing'], true)){{ number_format($submission->processed_rows, 0, ',', '.') }} / {{ number_format($submission->total_rows, 0, ',', '.') }} baris ({{ $progress }}%)@elseif($submission->import_status === 'failed'){{ number_format($submission->failed_rows, 0, ',', '.') }} baris gagal@else{{ number_format($submission->total_rows, 0, ',', '.') }} baris @endif</td>
                                     <td class="max-w-sm text-sm text-slate-500">@if($submission->error_message)<span title="{{ $submission->error_message }}">{{ str($submission->error_message)->limit(100) }}</span>@else Belum tersedia @endif</td>
                                 </tr>
                             @empty
-                                <tr><td colspan="7" class="py-12 text-center text-slate-500">Belum ada data triwulan yang pernah diunggah.</td></tr>
+                                <tr><td colspan="8" class="py-12 text-center text-slate-500">Belum ada data triwulan yang pernah diunggah.</td></tr>
                             @endforelse
                         </tbody>
                     </table>

@@ -7,6 +7,7 @@ use App\Jobs\ImportQuarterlyExcelJob;
 use App\Models\QuarterlySubmission;
 use App\Models\QuarterlyTemplate;
 use App\Services\QuarterlyTemplateParser;
+use App\Support\UploadLimit;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 
@@ -17,11 +18,11 @@ class QuarterlySubmissionController extends Controller
         $validated = $request->validate([
             'tahun' => ['required', 'integer', 'between:2000,2100'],
             'triwulan' => ['required', 'integer', 'between:1,4'],
-            'file' => ['required', 'file', 'mimes:xlsx,xls', 'max:51200'],
+            'file' => ['required', 'file', 'mimes:xlsx,xls', 'max:'.UploadLimit::kilobytes('quarterly_submission')],
         ], [
             'file.required' => 'File Excel wajib dipilih.',
             'file.mimes' => 'File harus berformat .xlsx atau .xls.',
-            'file.max' => 'Ukuran file maksimal 50 MB.',
+            'file.max' => UploadLimit::validationMessage('quarterly_submission'),
         ]);
 
         abort_unless($request->user()->satker_id, 403, 'Akun Pusat belum terhubung dengan satker.');
@@ -56,6 +57,6 @@ class QuarterlySubmissionController extends Controller
         ImportQuarterlyExcelJob::dispatch($submission);
 
         return to_route('pusat.quarterly-template.index')
-            ->with('success', 'File diterima dan masuk antrean impor triwulanan.');
+            ->with('success', 'File diterima dan masuk antrean impor triwulanan. Klik Cek status untuk melihat kemajuannya.');
     }
 }

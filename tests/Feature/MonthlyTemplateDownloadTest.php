@@ -116,7 +116,8 @@ class MonthlyTemplateDownloadTest extends TestCase
                 ->assertSeeText('Diproses')
                 ->assertSeeText('5 dari 20 baris selesai')
                 ->assertSeeText('Header file tidak sesuai.')
-                ->assertSee('window.setTimeout(() => window.location.reload(), 5000)', false);
+                ->assertSeeText('Cek status')
+                ->assertDontSee('window.location.reload', false);
         } finally {
             CarbonImmutable::setTestNow();
             @unlink($sourcePath);

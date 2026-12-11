@@ -7,6 +7,7 @@ use App\Jobs\ImportMonthlyExcelJob;
 use App\Models\MonthlySubmission;
 use App\Models\MonthlyTemplate;
 use App\Services\MonthlyUploadWindowService;
+use App\Support\UploadLimit;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -16,11 +17,11 @@ class MonthlySubmissionController extends Controller
     public function store(Request $request, MonthlyUploadWindowService $window): RedirectResponse
     {
         $request->validate([
-            'file' => ['required', 'file', 'mimes:xlsx,xls', 'max:51200'],
+            'file' => ['required', 'file', 'mimes:xlsx,xls', 'max:'.UploadLimit::kilobytes('monthly_submission')],
         ], [
             'file.required' => 'File Excel wajib dipilih.',
             'file.mimes' => 'File harus berformat .xlsx atau .xls.',
-            'file.max' => 'Ukuran file maksimal 50 MB.',
+            'file.max' => UploadLimit::validationMessage('monthly_submission'),
         ]);
 
         abort_unless($request->user()->satker_id, 403, 'Akun Pusat belum terhubung dengan satker.');
@@ -51,6 +52,6 @@ class MonthlySubmissionController extends Controller
         ImportMonthlyExcelJob::dispatch($submission);
 
         return to_route('pusat.monthly-template.index')
-            ->with('success', 'File diterima dan masuk antrean impor. Status akan diperbarui otomatis.');
+            ->with('success', 'File diterima dan masuk antrean impor. Klik Cek status untuk melihat kemajuannya.');
     }
 }

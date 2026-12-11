@@ -14,6 +14,7 @@ use App\Http\Controllers\Pusat\MonthlySubmissionController;
 use App\Http\Controllers\Pusat\MonthlyTemplateDownloadController;
 use App\Http\Controllers\Pusat\QuarterlySubmissionController;
 use App\Http\Controllers\Pusat\QuarterlyTemplateDownloadController;
+use App\Http\Controllers\Pusat\QuarterlyWorkingFileController;
 use App\Http\Controllers\QuarterlyDataController;
 use Illuminate\Support\Facades\Route;
 
@@ -66,5 +67,7 @@ Route::middleware('auth')->group(function () {
         Route::get('quarterly-template', [QuarterlyTemplateDownloadController::class, 'index'])->name('quarterly-template.index');
         Route::get('quarterly-template/download', [QuarterlyTemplateDownloadController::class, 'download'])->name('quarterly-template.download');
         Route::post('quarterly-submissions', [QuarterlySubmissionController::class, 'store'])->name('quarterly-submissions.store');
+        Route::post('quarterly-submissions/{submission}/recheck-links', [QuarterlyTemplateDownloadController::class, 'recheckLinks'])->name('quarterly-submissions.recheck-links');
+        Route::get('quarterly-submissions/{submission}/working-file', QuarterlyWorkingFileController::class)->name('quarterly-submissions.working-file');
     });
 });
