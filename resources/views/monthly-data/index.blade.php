@@ -6,7 +6,7 @@
 <div class="mb-6 flex flex-col justify-between gap-4 lg:flex-row lg:items-end">
     <div>
         <h2 class="text-2xl font-bold tracking-tight">Penelusuran data bulanan</h2>
-        <p class="mt-1 text-sm text-slate-500">Pilih periode dan sheet untuk melihat data sesuai struktur template saat data diunggah.</p>
+        <p class="mt-1 text-sm text-slate-500">Pilih satker dan periode untuk melihat data dalam tabel pivot.</p>
     </div>
     @if(auth()->user()->role === 'pusat')
         <a href="{{ route('pusat.monthly-template.index') }}" class="btn-secondary min-h-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ocean-500 focus-visible:ring-offset-2">Template dan unggah data</a>
@@ -181,19 +181,57 @@
                 <div class="flex flex-wrap items-center gap-2">
                     <h3 class="font-bold">{{ $selectedSheet->title_row_1 ?: $selectedSheet->sheet_name }}</h3>
                 </div>
+                <p class="mt-1 text-sm text-slate-600">Nilai: {{ $pivot['value_label'] }}@if($pivot['dimensions']) · Kategori: {{ implode(' / ', $pivot['dimensions']) }}@endif</p>
             </div>
-            <div class="overflow-x-auto">
+            <div class="overflow-x-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ocean-500" tabindex="0" role="region" aria-label="Tabel data bulanan, dapat digulir horizontal">
+                @php
+                    $columnHeaders = array_fill(0, $pivot['column_count'] - 1, []);
+                    foreach ($pivot['headers'] as $level => $headers) {
+                        $position = 0;
+                        foreach ($headers as $index => $header) {
+                            for ($offset = 0; $offset < $header['span']; $offset++) {
+                                $columnHeaders[$position + $offset][] = "pivot-header-{$level}-{$index}";
+                            }
+                            $position += $header['span'];
+                        }
+                    }
+                @endphp
                 <table class="data-table">
-                    <thead><tr>@foreach($selectedSheet->columns as $column)<th>{{ $column->column_name }}</th>@endforeach</tr></thead>
+                    <caption class="sr-only">{{ $selectedSheet->title_row_1 ?: $selectedSheet->sheet_name }}. Nilai: {{ $pivot['value_label'] }}. @if($pivot['dimensions'])Urutan kategori: {{ implode(', ', $pivot['dimensions']) }}.@endif</caption>
+                    <thead>
+                        @foreach($pivot['headers'] as $level => $headers)
+                            <tr>
+                                @if($level === 0)<th rowspan="{{ $pivot['depth'] }}" scope="col">{{ $pivot['row_label'] }}</th>@endif
+                                @foreach($headers as $header)
+                                    <th id="pivot-header-{{ $level }}-{{ $loop->index }}" colspan="{{ $header['span'] }}" @if($level === $pivot['depth'] - 1) scope="col" @endif class="border border-slate-200 text-center text-slate-600">{{ $header['label'] }}</th>
+                                @endforeach
+                            </tr>
+                        @endforeach
+                    </thead>
                     <tbody>
                         @forelse($rows as $row)
-                            <tr>@foreach($selectedSheet->columns as $column)<td class="whitespace-nowrap">{{ $row->values_by_column[$column->id] ?? '' }}</td>@endforeach</tr>
+                            @php($rowHeaderId = 'pivot-row-'.$rows->firstItem().'-'.$loop->index)
+                            <tr>
+                                <th id="{{ $rowHeaderId }}" scope="row" class="border-t border-slate-100 font-normal text-slate-600">{{ $row['label'] }}</th>
+                                @foreach($row['cells'] as $index => $value)<td headers="{{ $rowHeaderId }} {{ implode(' ', $columnHeaders[$index]) }}" class="whitespace-nowrap text-right">{{ $value }}</td>@endforeach
+                            </tr>
                         @empty
-                            <tr><td colspan="{{ $selectedSheet->columns->count() }}" class="py-10 text-center text-slate-500">Tabel ini tidak memiliki baris data.</td></tr>
+                            <tr><td colspan="{{ $pivot['column_count'] }}" class="py-10 text-center text-slate-500">Tabel ini tidak memiliki baris data.</td></tr>
                         @endforelse
                     </tbody>
                 </table>
             </div>
+            @if($pivot['duplicates'])
+                <div class="border-t border-slate-200 px-5 py-4 text-sm">
+                    <p class="font-semibold">Data duplikat</p>
+                    <p class="mt-1">Sel bertanda Duplikat memiliki lebih dari satu baris sumber. Periksa baris berikut pada file upload.</p>
+                    <ul class="mt-2 list-disc space-y-1 pl-5">
+                        @foreach($pivot['duplicates'] as $duplicate)
+                            <li>{{ $duplicate['label'] }}@if($duplicate['categories'] !== '') / {{ $duplicate['categories'] }}@endif: baris {{ implode(', ', $duplicate['source_rows']) }}.</li>
+                        @endforeach
+                    </ul>
+                </div>
+            @endif
             @if($rows->hasPages())<div class="border-t border-slate-200 px-5 py-4">{{ $rows->links() }}</div>@endif
         @endif
     </section>

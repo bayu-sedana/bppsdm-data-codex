@@ -26,8 +26,7 @@ return Application::configure(basePath: dirname(__DIR__))
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->render(function (PostTooLargeException $exception, Request $request) {
-            $limit = UploadLimit::megabytes(UploadLimit::keyForPath($request->path()));
-            $message = 'Berkas melebihi batas unggah '.$limit.' MB. Kompres atau pecah berkasnya, lalu kirim ulang.';
+            $message = UploadLimit::postTooLargeMessage(UploadLimit::keyForPath($request->path()));
 
             if ($request->expectsJson()) {
                 return response()->json(['message' => $message], 413);

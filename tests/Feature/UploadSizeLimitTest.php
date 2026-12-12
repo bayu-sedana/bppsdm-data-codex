@@ -49,7 +49,7 @@ class UploadSizeLimitTest extends TestCase
         ]);
 
         $response->assertStatus(413)->assertJson([
-            'message' => 'Berkas melebihi batas unggah 50 MB. Kompres atau pecah berkasnya, lalu kirim ulang.',
+            'message' => UploadLimit::postTooLargeMessage('quarterly_submission'),
         ]);
     }
 
@@ -79,7 +79,8 @@ class UploadSizeLimitTest extends TestCase
         $this->actingAs($this->pusat)
             ->get(route('pusat.quarterly-template.index', ['upload_error' => 'post_too_large']))
             ->assertOk()
-            ->assertSee('Ukuran berkas melebihi batas unggah 50 MB.')
+            ->assertSee(UploadLimit::postTooLargeMessage('quarterly_submission'))
+            ->assertDontSee('Ukuran berkas melebihi batas unggah 50 MB.')
             ->assertSee('data-max-kb="51200"', false)
             ->assertSee('maksimal 50 MB.');
     }
@@ -95,6 +96,36 @@ class UploadSizeLimitTest extends TestCase
         ]);
 
         $response->assertSessionHasErrors(['file' => 'Ukuran file maksimal 1 MB.']);
+    }
+
+    public function test_server_limit_message_identifies_a_configuration_mismatch(): void
+    {
+        config(['upload.quarterly_submission' => 512]);
+        $message = UploadLimit::postTooLargeMessage('quarterly_submission');
+
+        $this->assertStringContainsString('Ukuran permintaan unggahan melebihi batas server PHP (', $message);
+        $this->assertStringContainsString('Batas berkas aplikasi adalah 512 MB.', $message);
+        $this->assertStringContainsString('Hubungi administrator.', $message);
+        $this->assertStringNotContainsString('Kompres atau pecah', $message);
+    }
+
+    public function test_server_limit_message_suggests_smaller_files_when_server_supports_the_application_limit(): void
+    {
+        config(['upload.quarterly_submission' => 1]);
+        $message = UploadLimit::postTooLargeMessage('quarterly_submission');
+
+        $this->assertStringContainsString('Batas berkas aplikasi adalah 1 MB.', $message);
+        $this->assertStringContainsString('Kompres atau pecah', $message);
+        $this->assertStringNotContainsString('Hubungi administrator.', $message);
+    }
+
+    public function test_file_larger_than_fifty_mb_is_still_rejected(): void
+    {
+        $this->actingAs($this->pusat)->post(route('pusat.quarterly-submissions.store'), [
+            'tahun' => 2026,
+            'triwulan' => 4,
+            'file' => UploadedFile::fake()->create('data.xlsx', 51201),
+        ])->assertSessionHasErrors(['file' => 'Ukuran file maksimal 50 MB.']);
     }
 
     public function test_upload_limit_reads_its_values_from_the_config_file(): void

@@ -85,13 +85,29 @@ max_execution_time = 300
 
 Nilai tersebut sudah disertakan di `public/.user.ini` untuk PHP-FPM/CGI dan di `public/.htaccess` untuk Apache dengan mod_php, termasuk Laragon. Pada Laragon, pastikan `AllowOverride` mengizinkan `Options` agar blok `php_value` dibaca; bila hosting menolak `php_value`, hapus blok tersebut dan atur langsung di `php.ini`.
 
-`php artisan serve` tidak membaca kedua berkas di atas dan tidak meneruskan opsi `-d` dari perintah induk ke proses `php -S` yang dijalankannya. Untuk pengembangan dengan `artisan serve`, naikkan batas pada `php.ini` CLI lalu pastikan nilainya terbaca:
+Untuk WSL/Ubuntu, perintah `php artisan serve` proyek ini menjalankan proses server dengan `upload_max_filesize=64M` dan `post_max_size=80M`. `composer run dev` memakai perintah yang sama. Pengaturan ini diterapkan pada proses web anak karena opsi `php -d ... artisan serve` saja tidak diteruskan oleh Laravel. Konfigurasi PHP global dan worker tidak berubah.
+
+Setelah memperbarui kode, hentikan server lama dengan Ctrl+C, kemudian jalankan kembali:
 
 ```bash
-php -i | grep -E 'post_max_size|upload_max_filesize'
+php artisan serve
 ```
 
-Berkas yang melebihi `post_max_size` dikembalikan ke formulir asal dengan penanda `upload_error=post_too_large` dan pesan pada halaman, bukan halaman galat. Permintaan yang mengharapkan JSON menerima status `413` beserta `message`.
+Jika ingin mengatur batas PHP CLI secara global, cari berkas aktif dengan:
+
+```bash
+php --ini
+```
+
+Pada lingkungan WSL saat ini, berkasnya adalah `/etc/php/8.5/cli/php.ini`; versi PHP lain memiliki direktori berbeda. Edit menggunakan `sudoedit`, atur `upload_max_filesize = 64M` dan `post_max_size = 80M`, lalu restart proses server. Verifikasi konfigurasi global dengan:
+
+```bash
+php -r 'echo "upload_max_filesize=", ini_get("upload_max_filesize"), PHP_EOL, "post_max_size=", ini_get("post_max_size"), PHP_EOL;'
+```
+
+Pemeriksaan CLI biasa menampilkan konfigurasi global; override 64M/80M proyek hanya berlaku pada proses web yang dijalankan Artisan.
+
+Request yang melebihi `post_max_size` dikembalikan ke formulir asal dengan penanda `upload_error=post_too_large`. Pesan menyebut batas request PHP yang aktif dan batas berkas aplikasi secara terpisah. Jika batas PHP belum mendukung batas aplikasi, pengguna diarahkan menghubungi administrator. Permintaan JSON menerima status `413` dengan pesan yang sama.
 
 ### Membaca berkas Excel besar
 

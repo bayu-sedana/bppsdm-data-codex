@@ -6,13 +6,15 @@ use App\Models\MonthlySubmission;
 use App\Models\MonthlyTemplateSheet;
 use App\Models\Satker;
 use App\Services\MonthlyDataExportService;
+use App\Services\MonthlyDataPivotService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class MonthlyDataController extends Controller
 {
-    public function index(Request $request)
+    public function index(Request $request, MonthlyDataPivotService $pivotService)
     {
         $filters = $request->validate([
             'satker_id' => ['nullable', 'integer', 'exists:satkers,id'],
@@ -49,6 +51,7 @@ class MonthlyDataController extends Controller
         $sheets = collect();
         $selectedSheet = null;
         $rows = null;
+        $pivot = null;
 
         if ($selectedSatkerId && $selectedYear && $selectedMonth) {
             $submission = (clone $submissionsQuery)
@@ -65,18 +68,15 @@ class MonthlyDataController extends Controller
                 $selectedSheet = $sheets->firstWhere('id', $selectedSheetId);
 
                 if ($selectedSheet) {
-                    $rows = $submission->rows()
-                        ->where('monthly_template_sheet_id', $selectedSheet->getKey())
-                        ->with('cells')
-                        ->orderBy('row_number')
-                        ->paginate(50)
-                        ->withQueryString();
-
-                    $rows->getCollection()->transform(function ($row) {
-                        $row->values_by_column = $row->cells->pluck('cell_value', 'monthly_template_column_id');
-
-                        return $row;
-                    });
+                    $pivot = $pivotService->build($submission, $selectedSheet);
+                    $page = LengthAwarePaginator::resolveCurrentPage();
+                    $rows = new LengthAwarePaginator(
+                        array_slice($pivot['rows'], ($page - 1) * 50, 50),
+                        count($pivot['rows']),
+                        50,
+                        $page,
+                        ['path' => $request->url(), 'query' => $request->query()],
+                    );
                 }
             }
         }
@@ -87,7 +87,7 @@ class MonthlyDataController extends Controller
 
         return view('monthly-data.index', compact(
             'satkers', 'years', 'months', 'submission', 'sheets', 'selectedSheet', 'rows',
-            'selectedSatkerId', 'selectedYear', 'selectedMonth',
+            'selectedSatkerId', 'selectedYear', 'selectedMonth', 'pivot',
         ));
     }
 

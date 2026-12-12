@@ -34,6 +34,27 @@ class UploadLimit
         return 'Ukuran file maksimal '.self::megabytes($key).' MB.';
     }
 
+    public static function postTooLargeMessage(string $key): string
+    {
+        $postBytes = ini_parse_quantity((string) ini_get('post_max_size'));
+        $fileBytes = ini_parse_quantity((string) ini_get('upload_max_filesize'));
+        $applicationMb = self::megabytes($key);
+        $applicationBytes = $applicationMb * 1048576;
+        $serverLimit = $postBytes >= 1048576
+            ? rtrim(rtrim(number_format($postBytes / 1048576, 2, ',', '.'), '0'), ',').' MB'
+            : $postBytes.' byte';
+
+        $message = 'Ukuran permintaan unggahan melebihi batas server PHP ('.$serverLimit.'). '
+            .'Batas berkas aplikasi adalah '.$applicationMb.' MB. ';
+
+        if (($postBytes > 0 && $postBytes <= $applicationBytes)
+            || ($fileBytes > 0 && $fileBytes < $applicationBytes)) {
+            return $message.'Konfigurasi server belum mendukung batas unggah aplikasi. Hubungi administrator.';
+        }
+
+        return $message.'Kompres atau pecah berkasnya, lalu kirim ulang.';
+    }
+
     /**
      * Kunci batas yang berlaku untuk path permintaan yang ditolak PHP.
      */

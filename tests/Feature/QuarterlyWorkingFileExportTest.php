@@ -146,6 +146,61 @@ class QuarterlyWorkingFileExportTest extends TestCase
         $this->assertStringNotContainsString('nomor kolom', (string) $second->error_message);
     }
 
+    public function test_corrected_working_file_with_hidden_references_can_be_imported_successfully(): void
+    {
+        $first = $this->runImport([$this->row(['kelamin' => 'Entah'])]);
+        $this->assertSame('failed', $first->fresh()->import_status);
+        $result = app(QuarterlyWorkingFileExportService::class)->generate($first);
+
+        try {
+            $workbook = IOFactory::load($result['path']);
+            $sheet = $workbook->getActiveSheet();
+            $this->assertSame('list', $sheet->getDataValidation('I7')->getType());
+            $sheet->setCellValueExplicit('I7', 'Perempuan', DataType::TYPE_STRING);
+            (new Xlsx($workbook))->save($result['path']);
+            $workbook->disconnectWorksheets();
+
+            $storedPath = 'quarterly-uploads/round-trip/corrected.xlsx';
+            Storage::disk('local')->put($storedPath, file_get_contents($result['path']));
+            $second = $first->replicate();
+            $second->fill([
+                'file_path' => $storedPath,
+                'import_status' => 'pending',
+                'error_message' => null,
+            ]);
+            $second->save();
+            $this->handleImport($second);
+
+            $this->assertSame('success', $second->fresh()->import_status);
+            $this->assertSame(0, $second->importRows()->count());
+        } finally {
+            @unlink($result['path']);
+        }
+    }
+
+    public function test_dropdown_uses_the_submission_template_even_after_another_version_is_active(): void
+    {
+        $submission = $this->runImport([$this->row(['kelamin' => 'Entah'])]);
+        $this->template->update(['is_active' => false]);
+        $newTemplate = $this->template->replicate();
+        $newTemplate->fill(['version' => 2, 'is_active' => true]);
+        $newTemplate->save();
+        $newTemplate->references()->create(['column_name' => 'kelamin_ketua_kelompok', 'allowed_value' => 'Referensi baru']);
+
+        $result = app(QuarterlyWorkingFileExportService::class)->generate($submission);
+
+        try {
+            $workbook = IOFactory::load($result['path']);
+            $source = $workbook->getSheetByName('Referensi');
+            $this->assertSame('Laki-Laki', $source->getCell('I1')->getFormattedValue());
+            $this->assertSame('Perempuan', $source->getCell('I2')->getFormattedValue());
+            $this->assertNull($source->getCell('I3')->getValue());
+            $workbook->disconnectWorksheets();
+        } finally {
+            @unlink($result['path']);
+        }
+    }
+
     public function test_staging_rows_are_cleared_after_a_successful_import(): void
     {
         $submission = $this->runImport([$this->row(['nik' => '5108010507790011'])]);
