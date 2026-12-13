@@ -40,7 +40,13 @@ class ImportQuarterlyExcelJob implements ShouldQueue
      * @var array<int, string>
      */
     private const WILAYAH_REFERENCE_COLUMNS = [
-        'provinsi', 'kab_kota', 'kota_kab', 'kecamatan', 'desa', 'desa_kel',
+        'provinsi', 'kab_kota', 'kota_kab', 'kecamatan', 'desa', 'desa_kel', 'alamat_kecamatan', 'alamat_desa',
+    ];
+
+    private const WILAYAH_COLUMNS = [
+        'KELOMPOK_DISULUH' => ['provinsi' => 'provinsi', 'kab_kota' => 'kab_kota', 'kecamatan' => 'alamat_kecamatan', 'desa' => 'alamat_desa'],
+        'MASYARAKAT_DILATIH' => ['provinsi' => 'provinsi', 'kab_kota' => 'kab_kota'],
+        'PESERTA_DIDIK' => ['provinsi' => 'provinsi', 'kab_kota' => 'kota_kab', 'kecamatan' => 'kecamatan', 'desa' => 'desa_kel'],
     ];
 
     public function __construct(public QuarterlySubmission $submission)
@@ -294,6 +300,7 @@ class ImportQuarterlyExcelJob implements ShouldQueue
                 $analysis = $wilayahMemo[$memoKey];
                 $errors = [...$errors, ...$analysis['errors']];
                 $normalized = $analysis['normalized'];
+                $this->applyNormalizedWilayah($submission->nama_data, $rawRow, $analysis['matched']);
             }
 
             $errors = [...$errors, ...$this->referenceErrors($row, $references)];
@@ -363,10 +370,7 @@ class ImportQuarterlyExcelJob implements ShouldQueue
      */
     private function wilayahValues(string $namaData, array $row): array
     {
-        $mapping = match ($namaData) {
-            'KELOMPOK_DISULUH', 'MASYARAKAT_DILATIH' => ['provinsi' => 'provinsi', 'kab_kota' => 'kab_kota'],
-            'PESERTA_DIDIK' => ['provinsi' => 'provinsi', 'kab_kota' => 'kota_kab', 'kecamatan' => 'kecamatan', 'desa' => 'desa_kel'],
-        };
+        $mapping = self::WILAYAH_COLUMNS[$namaData];
 
         $wilayah = [];
         $errors = [];
@@ -374,11 +378,9 @@ class ImportQuarterlyExcelJob implements ShouldQueue
         foreach ($mapping as $level => $column) {
             if (($row[$column] ?? '') === '') {
                 $errors[] = "kolom {$column}: wilayah wajib diisi";
-
-                continue;
             }
 
-            $wilayah[$level] = $row[$column];
+            $wilayah[$level] = $row[$column] ?? '';
         }
 
         return [$wilayah, $errors];
@@ -491,12 +493,11 @@ class ImportQuarterlyExcelJob implements ShouldQueue
     /** @param array<string, string> $row @param array<string, string> $normalized */
     private function applyNormalizedWilayah(string $namaData, array &$row, array $normalized): void
     {
-        $mapping = match ($namaData) {
-            'KELOMPOK_DISULUH', 'MASYARAKAT_DILATIH' => ['provinsi' => 'provinsi', 'kab_kota' => 'kab_kota'],
-            'PESERTA_DIDIK' => ['provinsi' => 'provinsi', 'kab_kota' => 'kota_kab', 'kecamatan' => 'kecamatan', 'desa' => 'desa_kel'],
-        };
+        $mapping = self::WILAYAH_COLUMNS[$namaData];
         foreach ($mapping as $level => $column) {
-            $row[$column] = $normalized[$level];
+            if (array_key_exists($level, $normalized)) {
+                $row[$column] = $normalized[$level];
+            }
         }
     }
 

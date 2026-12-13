@@ -83,7 +83,7 @@ class WilayahValidatorService
         }
 
         if ($normalized === []) {
-            return ['normalized' => [], 'errors' => []];
+            return ['normalized' => [], 'errors' => [], 'matched' => []];
         }
 
         $labels = [
@@ -95,16 +95,19 @@ class WilayahValidatorService
 
         $query = DB::table('master_wilayahs');
         $errors = [];
+        $matched = [];
 
         foreach ($normalized as $level => $value) {
             $query->where($level, $value);
 
             if (! (clone $query)->exists()) {
                 $errors[] = "{$labels[$level]} '{$value}' tidak sesuai dengan hierarki master wilayah";
+            } elseif ($errors === []) {
+                $matched[$level] = $value;
             }
         }
 
-        return ['normalized' => $normalized, 'errors' => $errors];
+        return ['normalized' => $normalized, 'errors' => $errors, 'matched' => $matched];
     }
 
     public function normalize(?string $value): string

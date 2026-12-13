@@ -11,6 +11,7 @@ use App\Models\Satker;
 use App\Models\User;
 use App\Services\QuarterlyLinkValidatorService;
 use App\Services\QuarterlyTemplateParser;
+use App\Services\QuarterlyWorkingFileExportService;
 use App\Services\SpreadsheetWorkbookLoader;
 use App\Services\WilayahValidatorService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -20,6 +21,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use PhpOffice\PhpSpreadsheet\Cell\DataType;
+use PhpOffice\PhpSpreadsheet\IOFactory;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use Tests\TestCase;
@@ -388,6 +390,90 @@ class QuarterlyImportTest extends TestCase
         return $submission;
     }
 
+    public function test_all_datasets_uppercase_matched_regions_in_working_files_even_with_invalid_nik(): void
+    {
+        $mappings = [
+            'KELOMPOK_DISULUH' => ['provinsi', 'kab_kota', 'alamat_kecamatan', 'alamat_desa'],
+            'MASYARAKAT_DILATIH' => ['provinsi', 'kab_kota'],
+            'PESERTA_DIDIK' => ['provinsi', 'kota_kab', 'kecamatan', 'desa_kel'],
+        ];
+        $values = [' jawa barat ', 'kota Bandung', ' coblong ', 'dago'];
+        foreach ($mappings as $dataset => $regionColumns) {
+            $columns = QuarterlyTemplateParser::STANDARD_COLUMNS[$dataset];
+            $row = $dataset === 'KELOMPOK_DISULUH'
+                ? $this->kelompokRow('123', 'Kelompok Uji')
+                : array_fill(0, count($columns), '');
+            foreach ($regionColumns as $offset => $column) {
+                $row[array_search($column, $columns, true)] = $values[$offset];
+            }
+            $submission = $this->runImport($dataset, [$row]);
+            $this->assertSame('failed', $submission->fresh()->import_status);
+            $payload = $submission->importRows()->firstOrFail()->payload;
+            $result = app(QuarterlyWorkingFileExportService::class)->generate($submission);
+            $workbook = IOFactory::load($result['path']);
+            try {
+                foreach ($regionColumns as $offset => $column) {
+                    $expected = mb_strtoupper(trim($values[$offset]), 'UTF-8');
+                    $this->assertSame($expected, $payload[$column]);
+                    $this->assertSame($expected, $workbook->getActiveSheet()->getCell([
+                        array_search($column, $columns, true) + 1,
+                        $dataset === 'MASYARAKAT_DILATIH' ? 6 : 7,
+                    ])->getValue());
+                }
+            } finally {
+                $workbook->disconnectWorksheets();
+                unlink($result['path']);
+            }
+        }
+    }
+
+    public function test_kelompok_validates_full_hierarchy_and_preserves_unmatched_working_values(): void
+    {
+        DB::table('master_wilayahs')->insert([
+            ['provinsi' => 'JAWA TIMUR', 'kab_kota' => 'KOTA SURABAYA', 'kecamatan' => 'GUBENG', 'desa' => 'AIRLANGGA'],
+            ['provinsi' => 'JAWA BARAT', 'kab_kota' => 'KOTA BANDUNG', 'kecamatan' => 'SUKASARI', 'desa' => 'GEGERKALONG'],
+        ]);
+        foreach ([['gubeng', 'airlangga'], ['coblong', 'gegerkalong'], ['', 'dago'], ['coblong', '']] as [$district, $village]) {
+            $row = $this->kelompokRow('3201010101010004', 'Kelompok Uji');
+            $row[3] = 'jawa barat';
+            $row[4] = 'kota bandung';
+            $row[17] = $district;
+            $row[16] = $village;
+            $submission = $this->runImport('KELOMPOK_DISULUH', [$row]);
+            $this->assertSame('failed', $submission->fresh()->import_status);
+            $this->assertDatabaseCount('quarterly_kelompok_disuluh', 0);
+            $payload = $submission->importRows()->firstOrFail()->payload;
+            $this->assertSame('JAWA BARAT', $payload['provinsi']);
+            $this->assertSame('KOTA BANDUNG', $payload['kab_kota']);
+            $this->assertSame($district === 'coblong' ? 'COBLONG' : $district, $payload['alamat_kecamatan']);
+            $this->assertSame($village, $payload['alamat_desa']);
+            if ($district === '' || $village === '') {
+                $this->assertStringContainsString('wilayah wajib diisi', $submission->fresh()->error_message);
+            }
+        }
+    }
+
+    public function test_kelompok_uses_master_for_region_normalization_instead_of_template_references(): void
+    {
+        $template = $this->template('KELOMPOK_DISULUH');
+        foreach (['alamat_kecamatan', 'alamat_desa'] as $column) {
+            DB::table('quarterly_template_references')->insert([
+                'quarterly_template_id' => $template->getKey(),
+                'column_name' => $column,
+                'allowed_value' => 'REFERENSI LAMA',
+            ]);
+        }
+        $row = $this->kelompokRow('3201010101010004', 'Kelompok Uji');
+        $row[16] = ' dago ';
+        $row[17] = ' coblong ';
+        $submission = $this->runImport('KELOMPOK_DISULUH', [$row]);
+        $this->assertSame('success', $submission->fresh()->import_status);
+        $this->assertDatabaseHas('quarterly_kelompok_disuluh', [
+            'alamat_kecamatan' => 'COBLONG', 'alamat_desa' => 'DAGO',
+        ]);
+        $this->assertSame('DAGO', $submission->importRows()->firstOrFail()->payload['alamat_desa']);
+    }
+
     private function template(string $dataset): QuarterlyTemplate
     {
         return QuarterlyTemplate::query()->firstOrCreate(
@@ -453,6 +539,8 @@ class QuarterlyImportTest extends TestCase
         $row[3] = 'JAWA BARAT';
         $row[4] = 'KOTA BANDUNG';
         $row[5] = $name;
+        $row[16] = 'DAGO';
+        $row[17] = 'COBLONG';
         $row[7] = $nik;
         $row[21] = $profile;
         $row[22] = $pengesahan;

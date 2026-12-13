@@ -272,6 +272,8 @@ class QuarterlyWorkingFileExportTest extends TestCase
         $row[3] = 'JAWA BARAT';
         $row[4] = 'KOTA BANDUNG';
         $row[5] = 'Kelompok Uji';
+        $row[16] = 'DAGO';
+        $row[17] = 'COBLONG';
         $row[7] = $overrides['nik'] ?? '5108010507790011';
         $row[8] = $overrides['kelamin'] ?? 'Laki-Laki';
         $row[21] = $links[0];
