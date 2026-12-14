@@ -2,10 +2,15 @@
 
 namespace App\Services;
 
+use App\Models\MonthlyImportRow;
+use App\Models\MonthlySubmission;
 use App\Models\MonthlyTemplate;
+use App\Models\MonthlyTemplateSheet;
+use App\Support\TemplateDataArea;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
 use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
+use PhpOffice\PhpSpreadsheet\Cell\DataType;
 use PhpOffice\PhpSpreadsheet\Cell\DataValidation;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
@@ -14,11 +19,26 @@ use RuntimeException;
 
 class MonthlyTemplateGenerator
 {
-    public function generate(MonthlyTemplate $template, int $year, int $month): string
+    public function generate(MonthlyTemplate $template, int $year, int $month, ?MonthlySubmission $previous = null): string
     {
+        return $this->writeTemplate($template, $year, $month, $previous);
+    }
+
+    public function generateWorkingFile(MonthlySubmission $submission): string
+    {
+        return $this->writeTemplate($submission->template, $submission->tahun, $submission->bulan, $submission, workingFile: true);
+    }
+
+    private function writeTemplate(
+        MonthlyTemplate $template,
+        int $year,
+        int $month,
+        ?MonthlySubmission $submission,
+        bool $workingFile = false,
+    ): string {
         $sourcePath = Storage::disk('local')->path($template->file_path);
         if (! is_file($sourcePath)) {
-            throw new RuntimeException('File template aktif tidak ditemukan di penyimpanan.');
+            throw new RuntimeException('File template tidak ditemukan di penyimpanan.');
         }
 
         $template->loadMissing('sheets.columns.references');
@@ -33,6 +53,7 @@ class MonthlyTemplateGenerator
 
                 $sheet->setCellValue('A2', sprintf('Periode: %04d-%02d', $year, $month));
                 $sourceColumns = $this->sourceColumns($sheet);
+                TemplateDataArea::clear($sheet, 5, $sheetDefinition->columns->count() + (int) $workingFile);
 
                 foreach ($sheetDefinition->columns as $columnDefinition) {
                     if (! $columnDefinition->has_source_reference) {
@@ -73,6 +94,12 @@ class MonthlyTemplateGenerator
                     $dataLetter = Coordinate::stringFromColumnIndex($columnDefinition->column_index);
                     $sheet->setDataValidation("{$dataLetter}5:{$dataLetter}5000", $validation);
                 }
+
+                if ($submission && $workingFile) {
+                    $this->fillWorkingData($sheet, $sheetDefinition, $submission);
+                } elseif ($submission) {
+                    $this->fillPreviousData($sheet, $sheetDefinition, $submission);
+                }
             }
 
             $directory = storage_path('app/private/generated-monthly');
@@ -83,11 +110,63 @@ class MonthlyTemplateGenerator
             }
             $outputPath = $temporaryPath.'.xlsx';
             @unlink($temporaryPath);
-            (new Xlsx($workbook))->save($outputPath);
+            try {
+                (new Xlsx($workbook))->save($outputPath);
+            } catch (\Throwable $exception) {
+                @unlink($outputPath);
+
+                throw $exception;
+            }
 
             return $outputPath;
         } finally {
             $workbook->disconnectWorksheets();
+        }
+    }
+
+    private function fillWorkingData(Worksheet $sheet, MonthlyTemplateSheet $definition, MonthlySubmission $submission): void
+    {
+        $columns = $definition->columns->pluck('column_index', 'id');
+        $issueColumn = $columns->count() + 1;
+        $sheet->setCellValue([$issueColumn, 4], MonthlyImportRow::GAGAL_COLUMN);
+        $sheet->getStyle([$issueColumn, 4])->getFont()->setBold(true);
+        $sheet->getColumnDimension(Coordinate::stringFromColumnIndex($issueColumn))->setVisible(true)->setWidth(60);
+
+        $rows = $submission->importRows()
+            ->where('monthly_template_sheet_id', $definition->getKey())
+            ->lazyById();
+
+        foreach ($rows as $row) {
+            foreach ($row->payload as $columnId => $value) {
+                $column = $columns->get($columnId);
+                if ($column !== null && $value !== '') {
+                    $sheet->setCellValueExplicit([$column, $row->row_number], $value, DataType::TYPE_STRING);
+                }
+            }
+
+            if ($row->gagal_import !== null) {
+                $address = [$issueColumn, $row->row_number];
+                $sheet->setCellValueExplicit($address, $row->gagal_import, DataType::TYPE_STRING);
+                $sheet->getStyle($address)->getAlignment()->setWrapText(true);
+            }
+        }
+    }
+
+    private function fillPreviousData(Worksheet $sheet, MonthlyTemplateSheet $definition, MonthlySubmission $previous): void
+    {
+        $columns = $definition->columns->pluck('column_index', 'id');
+        $rows = $previous->rows()
+            ->where('monthly_template_sheet_id', $definition->getKey())
+            ->with('cells')
+            ->lazyById();
+
+        foreach ($rows as $row) {
+            foreach ($row->cells as $cell) {
+                $column = $columns->get($cell->monthly_template_column_id);
+                if ($column !== null && $cell->cell_value !== null) {
+                    $sheet->setCellValueExplicit([$column, $row->row_number], $cell->cell_value, DataType::TYPE_STRING);
+                }
+            }
         }
     }
 

@@ -110,7 +110,8 @@ class MonthlyTemplateDownloadTest extends TestCase
             $this->actingAs($user)->get(route('pusat.monthly-template.index'))
                 ->assertOk()
                 ->assertSeeText('Template dan unggah data bulanan')
-                ->assertSeeText('Unduh template Excel')
+                ->assertSeeText('Unduh template kosong')
+                ->assertDontSeeText('Unduh data bulan lalu')
                 ->assertSeeText('Unggah data bulanan')
                 ->assertSee(route('pusat.monthly-submissions.store'))
                 ->assertSeeText('Diproses')
@@ -121,6 +122,74 @@ class MonthlyTemplateDownloadTest extends TestCase
         } finally {
             CarbonImmutable::setTestNow();
             @unlink($sourcePath);
+        }
+    }
+
+    public function test_previous_month_data_is_available_only_for_the_same_template_version(): void
+    {
+        Storage::fake('local');
+        [$template, $sourcePath] = $this->importTemplate();
+        $user = User::factory()->create(['role' => 'pusat', 'satker_id' => $template->satker_id, 'is_active' => true]);
+        $index = route('pusat.monthly-template.index');
+        $blank = route('pusat.monthly-template.download');
+        $prefilled = route('pusat.monthly-template.download', ['isi' => 'data_sebelumnya']);
+        $paths = [$sourcePath];
+
+        try {
+            CarbonImmutable::setTestNow(CarbonImmutable::parse('2027-01-10 09:00:00', config('app.timezone')));
+            $this->actingAs($user)->get($index)->assertDontSeeText('Unduh data bulan lalu');
+            $this->get($prefilled)->assertNotFound();
+
+            $submission = MonthlySubmission::query()->create([
+                'satker_id' => $template->satker_id,
+                'monthly_template_id' => $template->id,
+                'tahun' => 2026,
+                'bulan' => 12,
+                'status' => 'success',
+                'uploaded_by' => $user->id,
+            ]);
+            $this->get($index)->assertDontSeeText('Unduh data bulan lalu');
+
+            $definition = $template->sheets()->firstOrFail();
+            $submission->rows()->create([
+                'monthly_template_sheet_id' => $definition->id,
+                'row_number' => 5,
+            ])->cells()->createMany([
+                ['monthly_template_column_id' => $definition->columns[0]->id, 'cell_value' => 'ACEH'],
+                ['monthly_template_column_id' => $definition->columns[1]->id, 'cell_value' => '0012'],
+            ]);
+
+            $this->get($index)->assertSeeText('Unduh template kosong')->assertSeeText('Unduh data bulan lalu');
+            $download = $this->get($prefilled)->assertDownload('PRADATA-MQ-PUSLUH-2027-01-DATA-SEBELUMNYA.xlsx');
+            $paths[] = $download->baseResponse->getFile()->getPathname();
+            $workbook = IOFactory::load(end($paths));
+            $sheet = $workbook->getSheetByName('DATA_01');
+            $this->assertSame('Periode: 2027-01', $sheet->getCell('A2')->getValue());
+            $this->assertSame('ACEH', $sheet->getCell('A5')->getValue());
+            $this->assertSame('0012', $sheet->getCell('B5')->getValue());
+            $this->assertNull($sheet->getCell('B9')->getValue());
+            $this->assertSame('list', $sheet->getDataValidation('A5')->getType());
+            $workbook->disconnectWorksheets();
+
+            $download = $this->get($blank)->assertDownload('PRADATA-MQ-PUSLUH-2027-01.xlsx');
+            $paths[] = $download->baseResponse->getFile()->getPathname();
+            $workbook = IOFactory::load(end($paths));
+            $sheet = $workbook->getSheetByName('DATA_01');
+            $this->assertNull($sheet->getCell('A5')->getValue());
+            $this->assertNull($sheet->getCell('B9')->getValue());
+            $workbook->disconnectWorksheets();
+
+            app(MonthlyTemplateImporter::class)->import($template->satker, $template->uploader, $sourcePath, 'updated.xlsx');
+            $this->get($index)->assertSeeText('Unduh template kosong')->assertDontSeeText('Unduh data bulan lalu');
+            $this->get($prefilled)->assertNotFound();
+
+            CarbonImmutable::setTestNow(CarbonImmutable::parse('2027-01-16 09:00:00', config('app.timezone')));
+            $this->get($prefilled)->assertForbidden();
+        } finally {
+            CarbonImmutable::setTestNow();
+            foreach ($paths as $path) {
+                @unlink($path);
+            }
         }
     }
 
@@ -160,6 +229,7 @@ class MonthlyTemplateDownloadTest extends TestCase
         $data->setCellValue('A2', 'Periode: 2025-01');
         $data->setCellValue('A4', 'Provinsi');
         $data->setCellValue('B4', 'Jumlah');
+        $data->setCellValue('B9', 'Contoh');
         $data->setCellValue('D4', 'Provinsi');
         $data->setCellValue('D5', 'ACEH');
 

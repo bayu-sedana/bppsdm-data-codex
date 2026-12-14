@@ -10,7 +10,7 @@ class MonthlySubmission extends Model
 {
     protected $fillable = [
         'satker_id', 'monthly_template_id', 'tahun', 'bulan', 'file_path', 'status',
-        'error_message', 'total_rows', 'processed_rows', 'uploaded_by',
+        'error_message', 'total_rows', 'processed_rows', 'failed_rows', 'uploaded_by',
     ];
 
     public function satker(): BelongsTo
@@ -31,5 +31,15 @@ class MonthlySubmission extends Model
     public function rows(): HasMany
     {
         return $this->hasMany(MonthlyRow::class);
+    }
+
+    public function importRows(): HasMany
+    {
+        return $this->hasMany(MonthlyImportRow::class);
+    }
+
+    public function hasWorkingFile(): bool
+    {
+        return $this->status === 'failed' && $this->failed_rows > 0;
     }
 }

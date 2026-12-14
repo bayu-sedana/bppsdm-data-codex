@@ -3,18 +3,25 @@
 namespace App\Jobs;
 
 use App\Models\MonthlyCell;
+use App\Models\MonthlyImportRow;
 use App\Models\MonthlyRow;
 use App\Models\MonthlySubmission;
+use App\Models\MonthlyTemplate;
+use App\Models\MonthlyTemplateSheet;
 use App\Services\SpreadsheetWorkbookLoader;
 use App\Services\WilayahValidatorService;
 use DomainException;
+use Generator;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
+use Illuminate\Queue\Middleware\WithoutOverlapping;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 use RuntimeException;
@@ -34,86 +41,80 @@ class ImportMonthlyExcelJob implements ShouldQueue
         $this->timeout = (int) config('import.timeout', 1800);
     }
 
+    public function middleware(): array
+    {
+        return [(new WithoutOverlapping('monthly-import:'.$this->submission->getKey()))
+            ->expireAfter($this->timeout + 60)
+            ->dontRelease()];
+    }
+
     public function handle(WilayahValidatorService $wilayahValidator, SpreadsheetWorkbookLoader $loader): void
     {
         $submission = $this->submission->fresh();
 
-        if (! $submission) {
+        if (! $submission || $submission->status === 'success') {
             return;
         }
-
-        $submission->update([
-            'status' => 'processing',
-            'error_message' => null,
-            'total_rows' => 0,
-            'processed_rows' => 0,
-        ]);
 
         $workbook = null;
 
         try {
-            $workbook = $this->loadWorkbook($submission, $loader);
-            $parsedSheets = $this->parseAndValidate($workbook, $submission, $wilayahValidator);
-            $totalRows = array_sum(array_map(fn (array $sheet): int => count($sheet['rows']), $parsedSheets));
-            $submission->update(['total_rows' => $totalRows]);
-
-            DB::transaction(function () use ($submission, $parsedSheets, $totalRows): void {
-                MonthlySubmission::query()->lockForUpdate()->findOrFail($submission->getKey());
-
-                $previousIds = MonthlySubmission::query()
-                    ->where('satker_id', $submission->satker_id)
-                    ->where('tahun', $submission->tahun)
-                    ->where('bulan', $submission->bulan)
-                    ->where('status', 'success')
-                    ->whereKeyNot($submission->getKey())
-                    ->lockForUpdate()
-                    ->pluck('id');
-
-                if ($previousIds->isNotEmpty()) {
-                    MonthlySubmission::query()->whereKey($previousIds)->delete();
-                }
-
-                $submission->rows()->delete();
-
-                foreach ($parsedSheets as $sheet) {
-                    foreach ($sheet['rows'] as $rowData) {
-                        $row = MonthlyRow::query()->create([
-                            'monthly_submission_id' => $submission->getKey(),
-                            'monthly_template_sheet_id' => $sheet['sheet_id'],
-                            'row_number' => $rowData['row_number'],
-                        ]);
-
-                        $cells = [];
-                        foreach ($rowData['cells'] as $columnId => $value) {
-                            $cells[] = [
-                                'monthly_row_id' => $row->getKey(),
-                                'monthly_template_column_id' => $columnId,
-                                'cell_value' => $value !== '' ? $value : null,
-                            ];
-                        }
-
-                        MonthlyCell::query()->insert($cells);
-                    }
-                }
-
+            DB::transaction(function () use ($submission): void {
                 $submission->update([
-                    'status' => 'success',
+                    'status' => 'processing',
                     'error_message' => null,
-                    'processed_rows' => $totalRows,
+                    'total_rows' => 0,
+                    'processed_rows' => 0,
+                    'failed_rows' => 0,
                 ]);
-            }, 3);
+                $submission->importRows()->delete();
+            });
+
+            $workbook = $this->loadWorkbook($submission, $loader);
+            $template = $submission->template()->with('sheets.columns.references')->firstOrFail();
+            $this->validateStructure($workbook, $template);
+            $result = $this->scan($workbook, $template, $submission, $wilayahValidator);
+
+            if ($result['failed'] > 0) {
+                $submission->update([
+                    'status' => 'failed',
+                    'error_message' => $this->failureSummary($result['failed'], $result['samples']),
+                    'total_rows' => $result['examined'],
+                    'processed_rows' => $result['examined'],
+                    'failed_rows' => $result['failed'],
+                ]);
+
+                return;
+            }
+
+            $this->publish($submission, $template, $result['examined'], $wilayahValidator);
         } catch (Throwable $exception) {
             if (! $exception instanceof DomainException) {
                 report($exception);
             }
-            $submission->fresh()?->update([
-                'status' => 'failed',
-                'error_message' => $exception->getMessage(),
-                'processed_rows' => 0,
-            ]);
+            $this->failed($exception);
         } finally {
             $workbook?->disconnectWorksheets();
         }
+    }
+
+    public function failed(Throwable $exception): void
+    {
+        DB::transaction(function () use ($exception): void {
+            $submission = MonthlySubmission::query()->lockForUpdate()->find($this->submission->getKey());
+            if (! $submission || ! in_array($submission->status, ['pending', 'processing'], true)) {
+                return;
+            }
+
+            $submission->importRows()->delete();
+            $submission->update([
+                'status' => 'failed',
+                'error_message' => $exception->getMessage(),
+                'total_rows' => 0,
+                'processed_rows' => 0,
+                'failed_rows' => 0,
+            ]);
+        });
     }
 
     private function loadWorkbook(MonthlySubmission $submission, SpreadsheetWorkbookLoader $loader): Spreadsheet
@@ -125,16 +126,8 @@ class ImportMonthlyExcelJob implements ShouldQueue
         return $loader->load(Storage::disk('local')->path($submission->file_path));
     }
 
-    /**
-     * @return array<int, array{sheet_id: int, rows: array<int, array{row_number: int, cells: array<int, string>}>}>
-     */
-    private function parseAndValidate(
-        Spreadsheet $workbook,
-        MonthlySubmission $submission,
-        WilayahValidatorService $wilayahValidator,
-    ): array {
-        $template = $submission->template()->with('sheets.columns.references')->firstOrFail();
-
+    private function validateStructure(Spreadsheet $workbook, MonthlyTemplate $template): void
+    {
         if ($workbook->getSheetCount() < 2 || $this->normalize((string) $workbook->getSheet(0)->getTitle()) !== 'daftar isi') {
             throw new DomainException('Sheet pertama harus bernama Daftar Isi.');
         }
@@ -153,8 +146,6 @@ class ImportMonthlyExcelJob implements ShouldQueue
             throw new DomainException('Daftar atau urutan sheet tidak sesuai template. Diharapkan: '.implode(', ', $expectedNames).'.');
         }
 
-        $result = [];
-
         foreach ($template->sheets->values() as $sheetOffset => $templateSheet) {
             $worksheet = $uploadedSheets[$sheetOffset];
             $columns = $templateSheet->columns->values();
@@ -167,71 +158,195 @@ class ImportMonthlyExcelJob implements ShouldQueue
             }
 
             $separatorValue = trim((string) $worksheet->getCell([$columns->count() + 1, 4])->getFormattedValue());
-            if ($separatorValue !== '') {
-                throw new DomainException("Sheet {$templateSheet->sheet_name} baris 4: pemisah setelah Tabel Data harus satu kolom kosong.");
+            if ($separatorValue !== '' && $separatorValue !== MonthlyImportRow::GAGAL_COLUMN) {
+                throw new DomainException("Sheet {$templateSheet->sheet_name} baris 4: pemisah setelah Tabel Data harus kosong atau berisi header gagal_import.");
             }
+        }
+    }
 
-            $allowedValues = [];
-            foreach ($columns as $column) {
-                if ($column->has_source_reference) {
-                    $allowedValues[$column->getKey()] = array_fill_keys(
-                        $column->references->pluck('allowed_value')->map(fn ($value) => trim((string) $value))->all(),
-                        true,
-                    );
+    /** @return array{examined: int, failed: int, samples: list<string>} */
+    private function scan(
+        Spreadsheet $workbook,
+        MonthlyTemplate $template,
+        MonthlySubmission $submission,
+        WilayahValidatorService $wilayahValidator,
+    ): array {
+        $examined = 0;
+        $failed = 0;
+        $samples = [];
+        $buffer = [];
+        $chunkSize = min(250, max(1, (int) config('import.chunk_size', 500)));
+        $progressInterval = max(1, (int) config('import.progress_interval', 250));
+
+        foreach ($template->sheets as $definition) {
+            $worksheet = $workbook->getSheetByName($definition->sheet_name);
+
+            foreach ($this->inspectSheet($worksheet, $definition, $wilayahValidator) as $rowNumber => $result) {
+                $examined++;
+                $message = $result['errors'] === [] ? null : implode(' | ', $result['errors']);
+
+                if ($message !== null) {
+                    $failed++;
+                    if (count($samples) < 3) {
+                        $samples[] = "Sheet {$definition->sheet_name} baris {$rowNumber} ".Str::limit($message, 500);
+                    }
+                }
+
+                $buffer[] = [
+                    'monthly_submission_id' => $submission->getKey(),
+                    'monthly_template_sheet_id' => $definition->getKey(),
+                    'row_number' => $rowNumber,
+                    'payload' => json_encode($result['cells'], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
+                    'gagal_import' => $message,
+                ];
+                if (count($buffer) === $chunkSize) {
+                    MonthlyImportRow::query()->insert($buffer);
+                    $buffer = [];
+                }
+                if ($examined % $progressInterval === 0) {
+                    $submission->update(['processed_rows' => $examined]);
                 }
             }
-
-            $rows = [];
-            for ($rowNumber = 5; $rowNumber <= $worksheet->getHighestDataRow(); $rowNumber++) {
-                $cells = [];
-                $wilayah = [];
-                $hasData = false;
-
-                foreach ($columns as $offset => $column) {
-                    $value = trim((string) $worksheet->getCell([$offset + 1, $rowNumber])->getFormattedValue());
-                    $cells[$column->getKey()] = $value;
-                    $hasData = $hasData || $value !== '';
-
-                    if ($column->wilayah_level !== 'none') {
-                        $wilayah[$column->wilayah_level] = $value;
-                    }
-                }
-
-                if (! $hasData) {
-                    continue;
-                }
-
-                foreach ($columns as $column) {
-                    $value = $cells[$column->getKey()];
-
-                    if ($column->wilayah_level !== 'none' && $value === '') {
-                        throw new DomainException("Sheet {$templateSheet->sheet_name} baris {$rowNumber} kolom {$column->column_name}: wilayah wajib diisi.");
-                    }
-
-                    if ($value !== '' && isset($allowedValues[$column->getKey()]) && ! isset($allowedValues[$column->getKey()][$value])) {
-                        throw new DomainException("Sheet {$templateSheet->sheet_name} baris {$rowNumber} kolom {$column->column_name}: nilai '{$value}' tidak terdaftar pada referensi database.");
-                    }
-                }
-
-                try {
-                    $normalizedWilayah = $wilayahValidator->validateAvailable($wilayah);
-                } catch (DomainException $exception) {
-                    throw new DomainException("Sheet {$templateSheet->sheet_name} baris {$rowNumber}: {$exception->getMessage()}", previous: $exception);
-                }
-
-                foreach ($columns as $column) {
-                    if ($column->wilayah_level !== 'none' && isset($normalizedWilayah[$column->wilayah_level])) {
-                        $cells[$column->getKey()] = $normalizedWilayah[$column->wilayah_level];
-                    }
-                }
-
-                $rows[] = ['row_number' => $rowNumber, 'cells' => $cells];
-            }
-
-            $result[] = ['sheet_id' => $templateSheet->getKey(), 'rows' => $rows];
         }
 
-        return $result;
+        if ($buffer !== []) {
+            MonthlyImportRow::query()->insert($buffer);
+        }
+
+        $submission->update(['total_rows' => $examined, 'processed_rows' => $examined]);
+
+        return ['examined' => $examined, 'failed' => $failed, 'samples' => $samples];
+    }
+
+    /** @return Generator<int, array{cells: array<int, string>, errors: list<string>}> */
+    private function inspectSheet(Worksheet $worksheet, MonthlyTemplateSheet $definition, WilayahValidatorService $wilayahValidator): Generator
+    {
+        $allowedValues = [];
+        $lastRow = 4;
+        foreach ($definition->columns as $column) {
+            $letter = Coordinate::stringFromColumnIndex($column->column_index);
+            $lastRow = max($lastRow, $worksheet->getHighestDataRow($letter));
+
+            if ($column->has_source_reference) {
+                $allowedValues[$column->getKey()] = array_fill_keys(
+                    $column->references->pluck('allowed_value')->map(fn ($value) => trim((string) $value))->all(),
+                    true,
+                );
+            }
+        }
+
+        for ($rowNumber = 5; $rowNumber <= $lastRow; $rowNumber++) {
+            $cells = [];
+            $hasData = false;
+            foreach ($definition->columns as $column) {
+                $address = [$column->column_index, $rowNumber];
+                $value = $worksheet->cellExists($address) ? trim((string) $worksheet->getCell($address)->getFormattedValue()) : '';
+                $cells[$column->getKey()] = $value;
+                $hasData = $hasData || $value !== '';
+            }
+
+            if (! $hasData) {
+                continue;
+            }
+
+            yield $rowNumber => [
+                'cells' => $cells,
+                'errors' => $this->rowErrors($definition, $cells, $allowedValues, $wilayahValidator),
+            ];
+        }
+    }
+
+    /**
+     * @param  array<int, string>  $cells
+     * @param  array<int, array<string, true>>  $allowedValues
+     * @return list<string>
+     */
+    private function rowErrors(MonthlyTemplateSheet $sheet, array $cells, array $allowedValues, WilayahValidatorService $wilayahValidator): array
+    {
+        $errors = [];
+        $wilayah = [];
+        foreach ($sheet->columns as $column) {
+            $id = $column->getKey();
+            $value = $cells[$id];
+            if ($column->wilayah_level !== 'none') {
+                if ($value === '') {
+                    $errors[] = "kolom {$column->column_name}: wilayah wajib diisi.";
+                } else {
+                    $wilayah[$column->wilayah_level] = $value;
+                }
+            }
+            if ($value !== '' && isset($allowedValues[$id]) && ! isset($allowedValues[$id][$value])) {
+                $errors[] = "kolom {$column->column_name}: nilai '{$value}' tidak terdaftar pada referensi database.";
+            }
+        }
+
+        return [...$errors, ...$wilayahValidator->analyze($wilayah)['errors']];
+    }
+
+    private function publish(MonthlySubmission $submission, MonthlyTemplate $template, int $total, WilayahValidatorService $wilayahValidator): void
+    {
+        $regionColumns = $template->sheets->mapWithKeys(fn (MonthlyTemplateSheet $sheet): array => [
+            $sheet->getKey() => $sheet->columns->where('wilayah_level', '!=', 'none')->pluck('wilayah_level', 'id'),
+        ]);
+
+        DB::transaction(function () use ($submission, $total, $regionColumns, $wilayahValidator): void {
+            $submission->satker()->lockForUpdate()->firstOrFail();
+            MonthlySubmission::query()->lockForUpdate()->findOrFail($submission->getKey());
+
+            $previousIds = MonthlySubmission::query()
+                ->where('satker_id', $submission->satker_id)
+                ->where('tahun', $submission->tahun)
+                ->where('bulan', $submission->bulan)
+                ->where('status', 'success')
+                ->whereKeyNot($submission->getKey())
+                ->lockForUpdate()
+                ->pluck('id');
+
+            if ($previousIds->isNotEmpty()) {
+                MonthlySubmission::query()->whereKey($previousIds)->delete();
+            }
+
+            $submission->rows()->delete();
+            foreach ($submission->importRows()->lazyById() as $examined) {
+                $row = MonthlyRow::query()->create([
+                    'monthly_submission_id' => $submission->getKey(),
+                    'monthly_template_sheet_id' => $examined->monthly_template_sheet_id,
+                    'row_number' => $examined->row_number,
+                ]);
+
+                $payload = $examined->payload;
+                $regions = $regionColumns[$examined->monthly_template_sheet_id];
+                $normalized = [];
+                foreach ($regions as $columnId => $level) {
+                    $normalized[$level] = $wilayahValidator->normalize($payload[$columnId]);
+                }
+
+                $cells = [];
+                foreach ($payload as $columnId => $value) {
+                    $cells[] = [
+                        'monthly_row_id' => $row->getKey(),
+                        'monthly_template_column_id' => $columnId,
+                        'cell_value' => $normalized[$regions->get($columnId)] ?? ($value !== '' ? $value : null),
+                    ];
+                }
+                MonthlyCell::query()->insert($cells);
+            }
+
+            $submission->importRows()->delete();
+            $submission->update(['status' => 'success', 'processed_rows' => $total]);
+        }, 3);
+    }
+
+    /** @param list<string> $samples */
+    private function failureSummary(int $count, array $samples): string
+    {
+        $summary = $count.' baris gagal validasi. '.implode(' | ', $samples);
+
+        if ($count > count($samples)) {
+            $summary .= ' | dan '.($count - count($samples)).' baris lainnya';
+        }
+
+        return $summary.' Unduh berkas kerja untuk memperbaiki data.';
     }
 
     private function normalize(string $value): string

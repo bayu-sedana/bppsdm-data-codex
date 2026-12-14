@@ -28,20 +28,28 @@
                 <div class="mt-5 rounded-xl border border-crimson-200 bg-crimson-50 p-4 text-sm text-crimson-900">{{ $errors->first() }}</div>
             @endif
 
-            <form method="GET" action="{{ route('pusat.quarterly-template.download') }}" class="mt-7 grid gap-5 sm:grid-cols-2">
+            <form method="GET" action="{{ route('pusat.quarterly-template.download') }}" data-quarterly-template-availability="{{ route('pusat.quarterly-template.availability') }}" class="mt-7 grid gap-5 sm:grid-cols-2">
                 <div>
                     <label for="tahun" class="form-label">Tahun</label>
-                    <input id="tahun" name="tahun" type="number" min="2000" max="2100" value="{{ old('tahun', $defaultYear) }}" class="form-input" required>
+                    <input id="tahun" name="tahun" type="number" min="2000" max="2100" value="{{ $downloadYear }}" class="form-input" required>
                 </div>
                 <div>
                     <label for="triwulan" class="form-label">Triwulan</label>
                     <select id="triwulan" name="triwulan" class="form-input" required>
                         @foreach(range(1, 4) as $quarter)
-                            <option value="{{ $quarter }}" @selected((int) old('triwulan', $defaultQuarter) === $quarter)>Triwulan {{ $quarter }}</option>
+                            <option value="{{ $quarter }}" @selected($downloadQuarter === $quarter)>Triwulan {{ $quarter }}</option>
                         @endforeach
                     </select>
                 </div>
-                <button type="submit" class="btn-primary min-h-11 sm:col-span-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ocean-500 focus-visible:ring-offset-2">Unduh template Excel</button>
+                <div class="sm:col-span-2">
+                    <div class="flex flex-col flex-wrap gap-3 sm:flex-row">
+                        <button type="submit" class="btn-primary min-h-11 cursor-pointer active:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ocean-500 focus-visible:ring-offset-2">Unduh template kosong</button>
+                        <div data-previous-download @if(! $hasPreviousData) hidden @endif>
+                            <button type="submit" name="isi" value="data_sebelumnya" @disabled(! $hasPreviousData) class="btn-secondary min-h-11 w-full cursor-pointer active:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ocean-500 focus-visible:ring-offset-2">Unduh data triwulan lalu</button>
+                        </div>
+                    </div>
+                    <p role="status" data-availability-status class="text-sm text-slate-600 not-empty:mt-3"></p>
+                </div>
             </form>
         @else
             <div class="rounded-2xl bg-garuda-50 p-5 text-garuda-900">

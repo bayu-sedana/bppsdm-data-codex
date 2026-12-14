@@ -17,9 +17,11 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
+use PhpOffice\PhpSpreadsheet\IOFactory;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
+use RuntimeException;
 use Tests\TestCase;
 
 class MonthlyImportTest extends TestCase
@@ -81,6 +83,8 @@ class MonthlyImportTest extends TestCase
         $this->assertDatabaseCount('monthly_rows', 2);
         $this->assertDatabaseCount('monthly_cells', 6);
         $this->assertDatabaseHas('monthly_cells', ['cell_value' => 'JAWA BARAT']);
+        $this->assertDatabaseCount('monthly_import_rows', 0);
+        $this->actingAs($this->pusat)->get(route('pusat.monthly-submissions.working-file', $submission))->assertNotFound();
     }
 
     public function test_manipulated_source_value_fails_entire_import_against_database_references(): void
@@ -126,6 +130,106 @@ class MonthlyImportTest extends TestCase
         $this->assertSame('failed', $submission->status);
         $this->assertStringContainsString('header', $submission->error_message);
         $this->assertDatabaseCount('monthly_rows', 0);
+        $this->assertDatabaseCount('monthly_import_rows', 0);
+        $this->actingAs($this->pusat)->get(route('pusat.monthly-submissions.working-file', $submission))->assertNotFound();
+    }
+
+    public function test_working_file_preserves_every_examined_row_and_can_be_corrected_and_reuploaded(): void
+    {
+        config(['import.chunk_size' => 1, 'import.progress_interval' => 1]);
+        $published = $this->runImport([['JAWA BARAT', 'KOTA BANDUNG', '10']]);
+        $failed = $this->runImport([
+            ['JAWA BARAT', 'KOTA BANDUNG', '0011'],
+            ['', 'KOTA PALSU', '0012'],
+            ['', '', ''],
+            ['JAWA TIMUR', 'KOTA SURABAYA', '0013'],
+        ], secondSheetRows: [
+            ['JAWA BARAT', 'KOTA SURABAYA', '0014'],
+            ['JAWA TIMUR', 'KOTA SURABAYA', '0015'],
+        ])->refresh();
+
+        $this->assertSame('failed', $failed->status);
+        $this->assertSame(5, $failed->total_rows);
+        $this->assertSame(5, $failed->processed_rows);
+        $this->assertSame(2, $failed->failed_rows);
+        $this->assertDatabaseCount('monthly_import_rows', 5);
+        $this->assertDatabaseCount('monthly_rows', 1);
+        $this->assertSame('success', $published->fresh()->status);
+        $this->assertDatabaseHas('monthly_cells', ['cell_value' => '10']);
+
+        $url = route('pusat.monthly-submissions.working-file', $failed);
+        $otherSatker = Satker::query()->create(['kode' => 'PUSDIK', 'nama' => 'Pusat Pendidikan']);
+        $otherUser = User::factory()->create(['satker_id' => $otherSatker->id, 'role' => 'pusat', 'is_active' => true]);
+        $this->actingAs($otherUser)->get($url)->assertForbidden();
+
+        $path = null;
+        $workbook = null;
+        try {
+            CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-10-20 09:00:00', config('app.timezone')));
+            $this->actingAs($this->pusat)->get(route('pusat.monthly-template.index'))
+                ->assertSeeText('2 baris gagal validasi')
+                ->assertSeeText('5 dari 5 baris selesai')
+                ->assertSeeText('Unduh berkas kerja (Excel)')
+                ->assertSee($url);
+            $response = $this->get($url)->assertDownload('PRADATA-MQ-KERJA-PUSLUH-2026-10.xlsx');
+            $path = $response->baseResponse->getFile()->getPathname();
+            $workbook = IOFactory::load($path);
+            $this->assertSame(['Daftar Isi', 'DATA_01', 'DATA_02', '__META'], $workbook->getSheetNames());
+            $firstSheet = $workbook->getSheetByName('DATA_01');
+            $secondSheet = $workbook->getSheetByName('DATA_02');
+            $this->assertSame('Periode: 2026-10', $firstSheet->getCell('A2')->getValue());
+            $this->assertSame('gagal_import', $firstSheet->getCell('D4')->getValue());
+            $this->assertSame('gagal_import', $secondSheet->getCell('D4')->getValue());
+            $this->assertSame('0011', $firstSheet->getCell('C5')->getValue());
+            $this->assertNull($firstSheet->getCell('D5')->getValue());
+            $this->assertStringContainsString('wilayah wajib diisi', $firstSheet->getCell('D6')->getValue());
+            $this->assertStringContainsString('referensi database', $firstSheet->getCell('D6')->getValue());
+            $this->assertNull($firstSheet->getCell('C7')->getValue());
+            $this->assertSame('0013', $firstSheet->getCell('C8')->getValue());
+            $this->assertNull($firstSheet->getCell('D8')->getValue());
+            $this->assertStringContainsString('hierarki master wilayah', $secondSheet->getCell('D5')->getValue());
+            $this->assertSame('0015', $secondSheet->getCell('C6')->getValue());
+            $this->assertNull($secondSheet->getCell('D6')->getValue());
+            $this->assertSame('JAWA BARAT', $firstSheet->getCell('E5')->getValue());
+            $this->assertSame('list', $firstSheet->getDataValidation('A5')->getType());
+
+            $firstSheet->setCellValue('A6', 'JAWA BARAT')->setCellValue('B6', 'KOTA BANDUNG');
+            $secondSheet->setCellValue('B5', 'KOTA BANDUNG');
+            (new Xlsx($workbook))->save($path);
+
+            CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-10-10 09:00:00', config('app.timezone')));
+            $this->post(route('pusat.monthly-submissions.store'), [
+                'file' => UploadedFile::fake()->createWithContent('berkas-diperbaiki.xlsx', file_get_contents($path)),
+            ])->assertRedirect(route('pusat.monthly-template.index'));
+
+            $updated = MonthlySubmission::query()->where('status', 'success')->sole();
+            $this->assertNotSame($published->id, $updated->id);
+            $this->assertSame(5, $updated->total_rows);
+            $this->assertSame(0, $updated->failed_rows);
+            $this->assertSame(0, $updated->importRows()->count());
+            $this->assertDatabaseCount('monthly_rows', 5);
+            $this->assertDatabaseHas('monthly_cells', ['cell_value' => '0012']);
+            $this->assertDatabaseMissing('monthly_cells', ['cell_value' => '10']);
+        } finally {
+            CarbonImmutable::setTestNow();
+            $workbook?->disconnectWorksheets();
+            if ($path !== null) {
+                @unlink($path);
+            }
+        }
+    }
+
+    public function test_worker_failure_discards_incomplete_working_data(): void
+    {
+        $submission = $this->runImport([['JAWA BARAT', 'KOTA SURABAYA', '10']])->refresh();
+        $submission->update(['status' => 'processing', 'failed_rows' => 0]);
+
+        (new ImportMonthlyExcelJob($submission))->failed(new RuntimeException('Pemeriksaan terhenti.'));
+
+        $this->assertSame('failed', $submission->fresh()->status);
+        $this->assertSame(0, $submission->fresh()->processed_rows);
+        $this->assertDatabaseCount('monthly_import_rows', 0);
+        $this->actingAs($this->pusat)->get(route('pusat.monthly-submissions.working-file', $submission))->assertNotFound();
     }
 
     public function test_successful_reupload_replaces_previous_period_data(): void
@@ -173,13 +277,15 @@ class MonthlyImportTest extends TestCase
     /**
      * @param  array<int, array{0: string, 1: string, 2: string}>  $rows
      * @param  array<int, string>  $sourceProvinces
+     * @param  array<int, array{0: string, 1: string, 2: string}>  $secondSheetRows
      */
     private function runImport(
         array $rows,
         array $sourceProvinces = ['JAWA BARAT', 'JAWA TIMUR'],
         string $firstHeader = 'Provinsi',
+        array $secondSheetRows = [],
     ): MonthlySubmission {
-        $path = $this->makeWorkbook($rows, $sourceProvinces, $firstHeader);
+        $path = $this->makeWorkbook($rows, $sourceProvinces, $firstHeader, $secondSheetRows);
         $storedPath = 'monthly-uploads/test/'.uniqid('', true).'.xlsx';
         Storage::disk('local')->put($storedPath, file_get_contents($path));
         @unlink($path);
@@ -205,11 +311,13 @@ class MonthlyImportTest extends TestCase
     /**
      * @param  array<int, array{0: string, 1: string, 2: string}>  $rows
      * @param  array<int, string>  $sourceProvinces
+     * @param  array<int, array{0: string, 1: string, 2: string}>  $secondSheetRows
      */
     private function makeWorkbook(
         array $rows = [],
         array $sourceProvinces = ['JAWA BARAT', 'JAWA TIMUR'],
         string $firstHeader = 'Provinsi',
+        array $secondSheetRows = [],
     ): string {
         $workbook = new Spreadsheet;
         $contents = $workbook->getActiveSheet();
@@ -232,12 +340,11 @@ class MonthlyImportTest extends TestCase
         foreach (['KOTA BANDUNG', 'KOTA SURABAYA'] as $offset => $regency) {
             $data->setCellValue([6, $offset + 5], $regency);
         }
-        foreach ($rows as $offset => $row) {
-            $rowNumber = $offset + 5;
-            foreach ($row as $columnOffset => $value) {
-                $data->setCellValue([$columnOffset + 1, $rowNumber], $value);
-            }
-        }
+        $second = clone $data;
+        $second->setTitle('DATA_02');
+        $workbook->addSheet($second);
+        $data->fromArray($rows, '', 'A5');
+        $second->fromArray($secondSheetRows, '', 'A5');
 
         $meta = new Worksheet($workbook, '__META');
         $meta->setSheetState(Worksheet::SHEETSTATE_VERYHIDDEN);

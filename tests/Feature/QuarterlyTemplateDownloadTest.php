@@ -2,13 +2,16 @@
 
 namespace Tests\Feature;
 
+use App\Models\QuarterlySubmission;
 use App\Models\QuarterlyTemplate;
 use App\Models\Satker;
 use App\Models\User;
 use App\Services\QuarterlyTemplateGenerator;
 use App\Services\QuarterlyTemplateImporter;
 use App\Services\QuarterlyTemplateParser;
+use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
@@ -103,6 +106,76 @@ class QuarterlyTemplateDownloadTest extends TestCase
         }
     }
 
+    public function test_previous_quarter_prefills_the_selected_period_only_when_the_active_template_matches(): void
+    {
+        Storage::fake('local');
+        [$template, $sourcePath] = $this->importPesertaDidikTemplate();
+        $user = User::factory()->create(['role' => 'pusat', 'satker_id' => $template->satker_id, 'is_active' => true]);
+        $period = ['tahun' => 2027, 'triwulan' => 1];
+        $availability = route('pusat.quarterly-template.availability', $period);
+        $prefilled = route('pusat.quarterly-template.download', [...$period, 'isi' => 'data_sebelumnya']);
+        $index = route('pusat.quarterly-template.index');
+        $paths = [$sourcePath];
+
+        try {
+            CarbonImmutable::setTestNow(CarbonImmutable::parse('2027-01-10', config('app.timezone')));
+            $this->actingAs($user)->get($index)->assertViewHas('hasPreviousData', false);
+            $this->getJson($availability)->assertOk()->assertExactJson(['available' => false]);
+
+            $submission = QuarterlySubmission::query()->create([
+                'satker_id' => $template->satker_id,
+                'quarterly_template_id' => $template->id,
+                'nama_data' => $template->nama_data,
+                'tahun' => 2026,
+                'triwulan' => 4,
+                'import_status' => 'failed',
+                'uploaded_by' => $user->id,
+            ]);
+            $this->get($prefilled)->assertNotFound();
+
+            $submission->update(['import_status' => 'success']);
+            DB::table('quarterly_peserta_didik')->insert([
+                'quarterly_submission_id' => $submission->id,
+                'nama' => 'Nama peserta',
+                'nik_kepala_keluarga' => '0123456789012345',
+                'provinsi' => 'JAWA BARAT',
+            ]);
+
+            $this->get($index)->assertViewHas('hasPreviousData', true);
+            $this->getJson($availability)->assertOk()->assertExactJson(['available' => true]);
+            $this->getJson(route('pusat.quarterly-template.availability', ['tahun' => 2027, 'triwulan' => 2]))
+                ->assertOk()->assertExactJson(['available' => false]);
+            $this->getJson(route('pusat.quarterly-template.availability', ['tahun' => 2027, 'triwulan' => 5]))
+                ->assertUnprocessable()->assertJsonValidationErrors('triwulan');
+
+            $download = $this->get($prefilled)->assertDownload('PRADATA-MQ-PUSDIK-PESERTA_DIDIK-2027-TW1-DATA-SEBELUMNYA.xlsx');
+            $paths[] = $download->baseResponse->getFile()->getPathname();
+            $workbook = IOFactory::load(end($paths));
+            $sheet = $workbook->getActiveSheet();
+            $nikColumn = array_search('nik_kepala_keluarga', QuarterlyTemplateParser::STANDARD_COLUMNS['PESERTA_DIDIK'], true) + 1;
+            $this->assertSame('Periode: Triwulan 1 Tahun 2027', $sheet->getCell('A2')->getValue());
+            $this->assertNull($sheet->getCell('A6')->getValue());
+            $this->assertSame('Nama peserta', $sheet->getCell('A7')->getValue());
+            $this->assertNull($sheet->getCell('A10')->getValue());
+            $this->assertSame('0123456789012345', $sheet->getCell([$nikColumn, 7])->getValue());
+            $this->assertSame('list', $sheet->getDataValidation('P7')->getType());
+            $workbook->disconnectWorksheets();
+
+            app(QuarterlyTemplateImporter::class)->import($template->satker, $template->uploader, $sourcePath, 'updated.xlsx');
+            $this->get($index)->assertViewHas('hasPreviousData', false);
+            $this->getJson($availability)->assertOk()->assertExactJson(['available' => false]);
+            $this->get($prefilled)->assertNotFound();
+            $download = $this->get(route('pusat.quarterly-template.download', $period))
+                ->assertDownload('PRADATA-MQ-PUSDIK-PESERTA_DIDIK-2027-TW1.xlsx');
+            $paths[] = $download->baseResponse->getFile()->getPathname();
+        } finally {
+            CarbonImmutable::setTestNow();
+            foreach ($paths as $path) {
+                @unlink($path);
+            }
+        }
+    }
+
     public function test_generator_limits_wilayah_dropdown_to_provinsi_and_kab_kota(): void
     {
         Storage::fake('local');
@@ -165,6 +238,7 @@ class QuarterlyTemplateDownloadTest extends TestCase
         $sheet->setTitle('PESERTA_DIDIK');
         $sheet->setCellValue('A1', 'Peserta Didik');
         $sheet->setCellValue('A2', 'Periode: Triwulan 1 Tahun 2026');
+        $sheet->setCellValue('A10', 'Contoh');
 
         $columnCount = count(QuarterlyTemplateParser::STANDARD_COLUMNS['PESERTA_DIDIK']);
         for ($column = 1; $column <= $columnCount; $column++) {

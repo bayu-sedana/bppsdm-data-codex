@@ -2,10 +2,14 @@
 
 namespace App\Services;
 
+use App\Models\QuarterlySubmission;
 use App\Models\QuarterlyTemplate;
+use App\Support\QuarterlyImportLayout;
+use App\Support\TemplateDataArea;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
 use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
+use PhpOffice\PhpSpreadsheet\Cell\DataType;
 use PhpOffice\PhpSpreadsheet\Cell\DataValidation;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
@@ -14,9 +18,12 @@ use RuntimeException;
 
 class QuarterlyTemplateGenerator
 {
-    public function __construct(private readonly QuarterlyTemplateParser $parser) {}
+    public function __construct(
+        private readonly QuarterlyTemplateParser $parser,
+        private readonly PreviousPeriodTemplateData $previousData,
+    ) {}
 
-    public function generate(QuarterlyTemplate $template, int $year, int $quarter): string
+    public function generate(QuarterlyTemplate $template, int $year, int $quarter, ?QuarterlySubmission $previous = null): string
     {
         $this->ensureMemoryCapacity();
 
@@ -41,6 +48,7 @@ class QuarterlyTemplateGenerator
             $separatorColumn = count($structure['columns']) + 1;
             $sourceColumns = $this->sourceColumns($sheet, $separatorColumn, $numberRow, $structure['columns']);
             $lastExistingRow = max($dataStartRow, $sheet->getHighestDataRow());
+            TemplateDataArea::clear($sheet, $dataStartRow, count($structure['columns']));
 
             foreach ($sourceColumns as $columnName => $sourceColumn) {
                 $values = $template->references()
@@ -83,6 +91,10 @@ class QuarterlyTemplateGenerator
                 $sheet->setDataValidation("{$dataLetter}{$dataStartRow}:{$dataLetter}100000", $validation);
             }
 
+            if ($previous) {
+                $this->fillPreviousData($sheet, $previous, $structure['columns']);
+            }
+
             $directory = storage_path('app/private/generated-quarterly');
             File::ensureDirectoryExists($directory);
             $temporaryPath = tempnam($directory, 'quarterly-');
@@ -103,6 +115,22 @@ class QuarterlyTemplateGenerator
             return $outputPath;
         } finally {
             $workbook->disconnectWorksheets();
+        }
+    }
+
+    /** @param array<int, string> $columns */
+    private function fillPreviousData(Worksheet $sheet, QuarterlySubmission $previous, array $columns): void
+    {
+        $rowNumber = QuarterlyImportLayout::dataStart($previous->nama_data);
+        $rows = $this->previousData->quarterlyRows($previous)->select(['id', ...$columns])->lazyById();
+
+        foreach ($rows as $row) {
+            foreach ($columns as $offset => $column) {
+                if ($row->{$column} !== null) {
+                    $sheet->setCellValueExplicit([$offset + 1, $rowNumber], $row->{$column}, DataType::TYPE_STRING);
+                }
+            }
+            $rowNumber++;
         }
     }
 

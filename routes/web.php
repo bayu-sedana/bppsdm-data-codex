@@ -12,6 +12,7 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\MonthlyDataController;
 use App\Http\Controllers\Pusat\MonthlySubmissionController;
 use App\Http\Controllers\Pusat\MonthlyTemplateDownloadController;
+use App\Http\Controllers\Pusat\MonthlyWorkingFileController;
 use App\Http\Controllers\Pusat\QuarterlySubmissionController;
 use App\Http\Controllers\Pusat\QuarterlyTemplateDownloadController;
 use App\Http\Controllers\Pusat\QuarterlyWorkingFileController;
@@ -64,7 +65,9 @@ Route::middleware('auth')->group(function () {
         Route::get('monthly-template', [MonthlyTemplateDownloadController::class, 'index'])->name('monthly-template.index');
         Route::get('monthly-template/download', [MonthlyTemplateDownloadController::class, 'download'])->name('monthly-template.download');
         Route::post('monthly-submissions', [MonthlySubmissionController::class, 'store'])->name('monthly-submissions.store');
+        Route::get('monthly-submissions/{submission}/working-file', MonthlyWorkingFileController::class)->name('monthly-submissions.working-file');
         Route::get('quarterly-template', [QuarterlyTemplateDownloadController::class, 'index'])->name('quarterly-template.index');
+        Route::get('quarterly-template/availability', [QuarterlyTemplateDownloadController::class, 'availability'])->name('quarterly-template.availability');
         Route::get('quarterly-template/download', [QuarterlyTemplateDownloadController::class, 'download'])->name('quarterly-template.download');
         Route::post('quarterly-submissions', [QuarterlySubmissionController::class, 'store'])->name('quarterly-submissions.store');
         Route::post('quarterly-submissions/{submission}/recheck-links', [QuarterlyTemplateDownloadController::class, 'recheckLinks'])->name('quarterly-submissions.recheck-links');

@@ -25,7 +25,12 @@
                 <p class="font-bold">Template versi {{ $template->version }} siap diunduh</p>
                 <p class="mt-1 text-sm leading-6 text-ocean-700">Periode, tabel source, dan dropdown referensi dibuat otomatis dari template aktif.</p>
             </div>
-            <a href="{{ route('pusat.monthly-template.download') }}" class="btn-primary mt-6 min-h-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ocean-500 focus-visible:ring-offset-2">Unduh template Excel</a>
+            <div class="mt-6 flex flex-col flex-wrap gap-3 sm:flex-row">
+                <a href="{{ route('pusat.monthly-template.download') }}" class="btn-primary min-h-11 cursor-pointer active:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ocean-500 focus-visible:ring-offset-2">Unduh template kosong</a>
+                @if($hasPreviousData)
+                    <a href="{{ route('pusat.monthly-template.download', ['isi' => 'data_sebelumnya']) }}" class="btn-secondary min-h-11 cursor-pointer active:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ocean-500 focus-visible:ring-offset-2">Unduh data bulan lalu</a>
+                @endif
+            </div>
         @elseif(!$template)
             <div class="mt-7 rounded-2xl bg-garuda-50 p-5 text-garuda-900"><p class="font-bold">Template aktif belum tersedia.</p><p class="mt-1 text-sm">Hubungi Administrator untuk mengunggah template satker ini.</p></div>
         @else
@@ -110,9 +115,25 @@
                     <div class="mt-4 h-2 overflow-hidden rounded-full bg-slate-100">
                         <div class="h-full rounded-full {{ $submission->status === 'failed' ? 'bg-crimson-600' : 'bg-ocean-600' }}" style="width: {{ $percentage }}%"></div>
                     </div>
-                    <p class="mt-2 text-xs text-slate-500">{{ $submission->processed_rows }} dari {{ $submission->total_rows }} baris selesai</p>
+                    <p class="mt-2 text-xs text-slate-500">
+                        @if($submission->status === 'processing' && $submission->total_rows === 0)
+                            @if($submission->processed_rows > 0)
+                                {{ $submission->processed_rows }} baris diperiksa
+                            @else
+                                Membaca berkas.
+                            @endif
+                        @else
+                            {{ $submission->processed_rows }} dari {{ $submission->total_rows }} baris selesai
+                        @endif
+                    </p>
                     @if($submission->error_message)
-                        <div class="mt-4 rounded-xl border border-crimson-200 bg-crimson-50 p-3 text-sm leading-6 text-crimson-900">{{ $submission->error_message }}</div>
+                        <div class="mt-4 rounded-xl border border-crimson-200 bg-crimson-50 p-3 text-sm leading-6 break-words text-crimson-900">{{ $submission->error_message }}</div>
+                    @endif
+                    @if($submission->hasWorkingFile())
+                        <div class="mt-4 rounded-xl border border-garuda-200 bg-garuda-50 p-4">
+                            <p class="text-sm leading-6 text-garuda-900">Perbaiki baris yang kolom <code class="font-semibold">gagal_import</code>-nya terisi, lalu unggah kembali berkas yang sama.</p>
+                            <a href="{{ route('pusat.monthly-submissions.working-file', $submission) }}" class="btn-secondary mt-3 min-h-11 cursor-pointer active:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ocean-500 focus-visible:ring-offset-2">Unduh berkas kerja (Excel)</a>
+                        </div>
                     @endif
                 </div>
             @empty
