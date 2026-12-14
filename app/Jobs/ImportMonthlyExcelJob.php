@@ -87,7 +87,7 @@ class ImportMonthlyExcelJob implements ShouldQueue
                 return;
             }
 
-            $this->publish($submission, $template, $result['examined'], $wilayahValidator);
+            $this->publish($submission, $result['examined']);
         } catch (Throwable $exception) {
             if (! $exception instanceof DomainException) {
                 report($exception);
@@ -177,11 +177,14 @@ class ImportMonthlyExcelJob implements ShouldQueue
         $buffer = [];
         $chunkSize = min(250, max(1, (int) config('import.chunk_size', 500)));
         $progressInterval = max(1, (int) config('import.progress_interval', 250));
+        $regionLookup = $wilayahValidator->monthlyLookup($template->sheets->map(
+            fn (MonthlyTemplateSheet $sheet): array => $sheet->columns->pluck('wilayah_level')->all(),
+        ));
 
         foreach ($template->sheets as $definition) {
             $worksheet = $workbook->getSheetByName($definition->sheet_name);
 
-            foreach ($this->inspectSheet($worksheet, $definition, $wilayahValidator) as $rowNumber => $result) {
+            foreach ($this->inspectSheet($worksheet, $definition, $regionLookup, $wilayahValidator) as $rowNumber => $result) {
                 $examined++;
                 $message = $result['errors'] === [] ? null : implode(' | ', $result['errors']);
 
@@ -218,9 +221,16 @@ class ImportMonthlyExcelJob implements ShouldQueue
         return ['examined' => $examined, 'failed' => $failed, 'samples' => $samples];
     }
 
-    /** @return Generator<int, array{cells: array<int, string>, errors: list<string>}> */
-    private function inspectSheet(Worksheet $worksheet, MonthlyTemplateSheet $definition, WilayahValidatorService $wilayahValidator): Generator
-    {
+    /**
+     * @param  array<string, array<string, string>>  $regionLookup
+     * @return Generator<int, array{cells: array<int, string>, errors: list<string>}>
+     */
+    private function inspectSheet(
+        Worksheet $worksheet,
+        MonthlyTemplateSheet $definition,
+        array $regionLookup,
+        WilayahValidatorService $wilayahValidator,
+    ): Generator {
         $allowedValues = [];
         $lastRow = 4;
         foreach ($definition->columns as $column) {
@@ -228,10 +238,12 @@ class ImportMonthlyExcelJob implements ShouldQueue
             $lastRow = max($lastRow, $worksheet->getHighestDataRow($letter));
 
             if ($column->has_source_reference) {
-                $allowedValues[$column->getKey()] = array_fill_keys(
-                    $column->references->pluck('allowed_value')->map(fn ($value) => trim((string) $value))->all(),
-                    true,
-                );
+                $referenceValues = $column->references->pluck('allowed_value')->map(fn ($value) => trim((string) $value));
+                if ($column->wilayah_level !== 'none') {
+                    $referenceValues = $referenceValues->map($wilayahValidator->comparisonKey(...));
+                }
+
+                $allowedValues[$column->getKey()] = array_fill_keys($referenceValues->all(), true);
             }
         }
 
@@ -249,47 +261,77 @@ class ImportMonthlyExcelJob implements ShouldQueue
                 continue;
             }
 
-            yield $rowNumber => [
-                'cells' => $cells,
-                'errors' => $this->rowErrors($definition, $cells, $allowedValues, $wilayahValidator),
-            ];
+            yield $rowNumber => $this->inspectRow($definition, $cells, $allowedValues, $regionLookup, $wilayahValidator);
         }
     }
 
     /**
      * @param  array<int, string>  $cells
      * @param  array<int, array<string, true>>  $allowedValues
-     * @return list<string>
+     * @param  array<string, array<string, string>>  $regionLookup
+     * @return array{cells: array<int, string>, errors: list<string>}
      */
-    private function rowErrors(MonthlyTemplateSheet $sheet, array $cells, array $allowedValues, WilayahValidatorService $wilayahValidator): array
-    {
+    private function inspectRow(
+        MonthlyTemplateSheet $sheet,
+        array $cells,
+        array $allowedValues,
+        array $regionLookup,
+        WilayahValidatorService $wilayahValidator,
+    ): array {
         $errors = [];
         $wilayah = [];
+        $regionColumns = [];
         foreach ($sheet->columns as $column) {
             $id = $column->getKey();
             $value = $cells[$id];
-            if ($column->wilayah_level !== 'none') {
-                if ($value === '') {
-                    $errors[] = "kolom {$column->column_name}: wilayah wajib diisi.";
-                } else {
-                    $wilayah[$column->wilayah_level] = $value;
-                }
+            $level = $column->wilayah_level;
+            $referenceKey = $value;
+            if ($level !== 'none') {
+                $wilayah[$level] = $value;
+                $referenceKey = $wilayahValidator->comparisonKey($value);
             }
-            if ($value !== '' && isset($allowedValues[$id]) && ! isset($allowedValues[$id][$value])) {
+
+            if ($value === '') {
+                if ($level !== 'none') {
+                    $errors[] = "kolom {$column->column_name}: wilayah wajib diisi.";
+                }
+
+                continue;
+            }
+
+            if (isset($allowedValues[$id]) && ! isset($allowedValues[$id][$referenceKey])) {
                 $errors[] = "kolom {$column->column_name}: nilai '{$value}' tidak terdaftar pada referensi database.";
+
+                continue;
+            }
+
+            if ($level !== 'none') {
+                $regionColumns[$id] = $column;
             }
         }
 
-        return [...$errors, ...$wilayahValidator->analyze($wilayah)['errors']];
+        $analysis = $wilayahValidator->analyzeMonthly($wilayah, $regionLookup);
+        foreach ($regionColumns as $id => $column) {
+            $canonical = $analysis['matched'][$column->wilayah_level] ?? null;
+            if ($canonical === null) {
+                continue;
+            }
+
+            if ($wilayahValidator->comparisonKey($cells[$id]) !== $wilayahValidator->comparisonKey($canonical)) {
+                $errors[] = "kolom {$column->column_name}: nilai '{$cells[$id]}' tidak sesuai dengan hierarki master wilayah";
+
+                continue;
+            }
+
+            $cells[$id] = $canonical;
+        }
+
+        return ['cells' => $cells, 'errors' => [...$errors, ...$analysis['errors']]];
     }
 
-    private function publish(MonthlySubmission $submission, MonthlyTemplate $template, int $total, WilayahValidatorService $wilayahValidator): void
+    private function publish(MonthlySubmission $submission, int $total): void
     {
-        $regionColumns = $template->sheets->mapWithKeys(fn (MonthlyTemplateSheet $sheet): array => [
-            $sheet->getKey() => $sheet->columns->where('wilayah_level', '!=', 'none')->pluck('wilayah_level', 'id'),
-        ]);
-
-        DB::transaction(function () use ($submission, $total, $regionColumns, $wilayahValidator): void {
+        DB::transaction(function () use ($submission, $total): void {
             $submission->satker()->lockForUpdate()->firstOrFail();
             MonthlySubmission::query()->lockForUpdate()->findOrFail($submission->getKey());
 
@@ -314,19 +356,12 @@ class ImportMonthlyExcelJob implements ShouldQueue
                     'row_number' => $examined->row_number,
                 ]);
 
-                $payload = $examined->payload;
-                $regions = $regionColumns[$examined->monthly_template_sheet_id];
-                $normalized = [];
-                foreach ($regions as $columnId => $level) {
-                    $normalized[$level] = $wilayahValidator->normalize($payload[$columnId]);
-                }
-
                 $cells = [];
-                foreach ($payload as $columnId => $value) {
+                foreach ($examined->payload as $columnId => $value) {
                     $cells[] = [
                         'monthly_row_id' => $row->getKey(),
                         'monthly_template_column_id' => $columnId,
-                        'cell_value' => $normalized[$regions->get($columnId)] ?? ($value !== '' ? $value : null),
+                        'cell_value' => $value !== '' ? $value : null,
                     ];
                 }
                 MonthlyCell::query()->insert($cells);

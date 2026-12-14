@@ -58,6 +58,14 @@ class MonthlyImportTest extends TestCase
                 'provinsi' => 'JAWA TIMUR', 'kab_kota' => 'KOTA SURABAYA',
                 'kecamatan' => 'GUBENG', 'desa' => 'AIRLANGGA', 'created_at' => now(), 'updated_at' => now(),
             ],
+            [
+                'provinsi' => 'ACEH', 'kab_kota' => 'Kota Banda Aceh',
+                'kecamatan' => 'BAITURRAHMAN', 'desa' => 'SUKARAMAI', 'created_at' => now(), 'updated_at' => now(),
+            ],
+            [
+                'provinsi' => 'DAERAH KHUSUS IBUKOTA JAKARTA', 'kab_kota' => 'KOTA JAKARTA PUSAT',
+                'kecamatan' => 'GAMBIR', 'desa' => 'GAMBIR', 'created_at' => now(), 'updated_at' => now(),
+            ],
         ]);
 
         $templatePath = $this->makeWorkbook();
@@ -73,7 +81,7 @@ class MonthlyImportTest extends TestCase
     public function test_valid_file_is_imported_to_eav_tables(): void
     {
         $submission = $this->runImport([
-            ['JAWA BARAT', 'KOTA BANDUNG', '10'],
+            ['Aceh', 'kota banda aceh', '10'],
             ['JAWA TIMUR', 'KOTA SURABAYA', '20'],
         ]);
 
@@ -82,7 +90,8 @@ class MonthlyImportTest extends TestCase
         $this->assertSame(2, $submission->fresh()->processed_rows);
         $this->assertDatabaseCount('monthly_rows', 2);
         $this->assertDatabaseCount('monthly_cells', 6);
-        $this->assertDatabaseHas('monthly_cells', ['cell_value' => 'JAWA BARAT']);
+        $this->assertDatabaseHas('monthly_cells', ['cell_value' => 'ACEH']);
+        $this->assertDatabaseHas('monthly_cells', ['cell_value' => 'Kota Banda Aceh']);
         $this->assertDatabaseCount('monthly_import_rows', 0);
         $this->actingAs($this->pusat)->get(route('pusat.monthly-submissions.working-file', $submission))->assertNotFound();
     }
@@ -109,7 +118,7 @@ class MonthlyImportTest extends TestCase
     {
         $submission = $this->runImport([
             ['JAWA BARAT', 'KOTA BANDUNG', '10'],
-            ['JAWA BARAT', 'KOTA SURABAYA', '20'],
+            ['Jawa Barat', 'Kota Surabaya', '20'],
         ]);
 
         $submission->refresh();
@@ -117,6 +126,39 @@ class MonthlyImportTest extends TestCase
         $this->assertStringContainsString('Sheet DATA_01 baris 6', $submission->error_message);
         $this->assertStringContainsString('hierarki master wilayah', $submission->error_message);
         $this->assertDatabaseCount('monthly_rows', 0);
+    }
+
+    public function test_working_file_uses_master_spelling_and_preserves_unmatched_wilayah(): void
+    {
+        $submission = $this->runImport([
+            ['Aceh', 'kota banda aceh', '10'],
+            ['DKI Jakarta', 'Kota Jakarta Pusat', '20'],
+        ])->refresh();
+
+        $this->assertSame('failed', $submission->status);
+        $this->assertSame(1, $submission->failed_rows);
+        $this->assertDatabaseCount('monthly_rows', 0);
+
+        $response = $this->actingAs($this->pusat)
+            ->get(route('pusat.monthly-submissions.working-file', $submission))
+            ->assertDownload();
+        $path = $response->baseResponse->getFile()->getPathname();
+        $workbook = null;
+
+        try {
+            $workbook = IOFactory::load($path);
+            $sheet = $workbook->getSheetByName('DATA_01');
+            $this->assertSame('ACEH', $sheet->getCell('A5')->getValue());
+            $this->assertSame('Kota Banda Aceh', $sheet->getCell('B5')->getValue());
+            $this->assertNull($sheet->getCell('D5')->getValue());
+            $this->assertSame('DKI Jakarta', $sheet->getCell('A6')->getValue());
+            $this->assertSame('Kota Jakarta Pusat', $sheet->getCell('B6')->getValue());
+            $this->assertStringContainsString("Provinsi 'DKI Jakarta' tidak sesuai", $sheet->getCell('D6')->getValue());
+            $this->assertSame('FFB91C1C', $sheet->getStyle('D6')->getFont()->getColor()->getARGB());
+        } finally {
+            $workbook?->disconnectWorksheets();
+            @unlink($path);
+        }
     }
 
     public function test_header_mismatch_fails_before_any_eav_rows_are_saved(): void
@@ -281,7 +323,7 @@ class MonthlyImportTest extends TestCase
      */
     private function runImport(
         array $rows,
-        array $sourceProvinces = ['JAWA BARAT', 'JAWA TIMUR'],
+        array $sourceProvinces = ['JAWA BARAT', 'JAWA TIMUR', 'ACEH', 'DAERAH KHUSUS IBUKOTA JAKARTA'],
         string $firstHeader = 'Provinsi',
         array $secondSheetRows = [],
     ): MonthlySubmission {
@@ -315,7 +357,7 @@ class MonthlyImportTest extends TestCase
      */
     private function makeWorkbook(
         array $rows = [],
-        array $sourceProvinces = ['JAWA BARAT', 'JAWA TIMUR'],
+        array $sourceProvinces = ['JAWA BARAT', 'JAWA TIMUR', 'ACEH', 'DAERAH KHUSUS IBUKOTA JAKARTA'],
         string $firstHeader = 'Provinsi',
         array $secondSheetRows = [],
     ): string {
@@ -337,7 +379,7 @@ class MonthlyImportTest extends TestCase
         foreach ($sourceProvinces as $offset => $province) {
             $data->setCellValue([5, $offset + 5], $province);
         }
-        foreach (['KOTA BANDUNG', 'KOTA SURABAYA'] as $offset => $regency) {
+        foreach (['KOTA BANDUNG', 'KOTA SURABAYA', 'KOTA BANDA ACEH', 'KOTA JAKARTA PUSAT'] as $offset => $regency) {
             $data->setCellValue([6, $offset + 5], $regency);
         }
         $second = clone $data;

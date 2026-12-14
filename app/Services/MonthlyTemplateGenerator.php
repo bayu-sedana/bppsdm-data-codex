@@ -147,7 +147,9 @@ class MonthlyTemplateGenerator
             if ($row->gagal_import !== null) {
                 $address = [$issueColumn, $row->row_number];
                 $sheet->setCellValueExplicit($address, $row->gagal_import, DataType::TYPE_STRING);
-                $sheet->getStyle($address)->getAlignment()->setWrapText(true);
+                $style = $sheet->getStyle($address);
+                $style->getAlignment()->setWrapText(true);
+                $style->getFont()->getColor()->setARGB('FFB91C1C');
             }
         }
     }
