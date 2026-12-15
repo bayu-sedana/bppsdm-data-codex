@@ -10,9 +10,7 @@ use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\MonthlyDataController;
-use App\Http\Controllers\Pusat\MonthlySubmissionController;
-use App\Http\Controllers\Pusat\MonthlyTemplateDownloadController;
-use App\Http\Controllers\Pusat\MonthlyWorkingFileController;
+use App\Http\Controllers\MonthlyUploadController;
 use App\Http\Controllers\Pusat\QuarterlySubmissionController;
 use App\Http\Controllers\Pusat\QuarterlyTemplateDownloadController;
 use App\Http\Controllers\Pusat\QuarterlyWorkingFileController;
@@ -57,15 +55,19 @@ Route::middleware('auth')->group(function () {
         Route::post('templates/quarterly', [QuarterlyTemplateController::class, 'store'])->name('templates.quarterly.store');
         Route::get('monthly-schedule', [MonthlyScheduleController::class, 'index'])->name('monthly-schedule.index');
         Route::post('monthly-schedule/{monthlyPeriod}/extend', [MonthlyScheduleController::class, 'extend'])->name('monthly-schedule.extend');
+        Route::get('monthly-template', [MonthlyUploadController::class, 'index'])->name('monthly-template.index');
+        Route::get('monthly-template/download', [MonthlyUploadController::class, 'download'])->name('monthly-template.download');
+        Route::post('monthly-submissions', [MonthlyUploadController::class, 'store'])->name('monthly-submissions.store');
+        Route::get('monthly-submissions/{submission}/working-file', [MonthlyUploadController::class, 'workingFile'])->name('monthly-submissions.working-file');
         Route::get('kusuka-enrichment', [KusukaEnrichmentController::class, 'index'])->name('kusuka-enrichment.index');
         Route::post('kusuka-enrichment/retry', [KusukaEnrichmentController::class, 'retry'])->name('kusuka-enrichment.retry');
     });
 
     Route::prefix('pusat')->name('pusat.')->middleware('role:pusat')->group(function () {
-        Route::get('monthly-template', [MonthlyTemplateDownloadController::class, 'index'])->name('monthly-template.index');
-        Route::get('monthly-template/download', [MonthlyTemplateDownloadController::class, 'download'])->name('monthly-template.download');
-        Route::post('monthly-submissions', [MonthlySubmissionController::class, 'store'])->name('monthly-submissions.store');
-        Route::get('monthly-submissions/{submission}/working-file', MonthlyWorkingFileController::class)->name('monthly-submissions.working-file');
+        Route::get('monthly-template', [MonthlyUploadController::class, 'index'])->name('monthly-template.index');
+        Route::get('monthly-template/download', [MonthlyUploadController::class, 'download'])->name('monthly-template.download');
+        Route::post('monthly-submissions', [MonthlyUploadController::class, 'store'])->name('monthly-submissions.store');
+        Route::get('monthly-submissions/{submission}/working-file', [MonthlyUploadController::class, 'workingFile'])->name('monthly-submissions.working-file');
         Route::get('quarterly-template', [QuarterlyTemplateDownloadController::class, 'index'])->name('quarterly-template.index');
         Route::get('quarterly-template/availability', [QuarterlyTemplateDownloadController::class, 'availability'])->name('quarterly-template.availability');
         Route::get('quarterly-template/download', [QuarterlyTemplateDownloadController::class, 'download'])->name('quarterly-template.download');

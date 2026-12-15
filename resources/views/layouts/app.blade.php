@@ -27,7 +27,7 @@
                 $templatesActive = request()->routeIs('admin.templates.*');
                 $monthlyScheduleActive = request()->routeIs('admin.monthly-schedule.*');
                 $enrichmentActive = request()->routeIs('admin.kusuka-enrichment.*');
-                $monthlyDataActive = request()->routeIs('monthly-data.*', 'pusat.monthly-template.*', 'pusat.monthly-submissions.*');
+                $monthlyDataActive = request()->routeIs('monthly-data.*', 'pusat.monthly-template.*', 'pusat.monthly-submissions.*', 'admin.monthly-template.*', 'admin.monthly-submissions.*');
                 $quarterlyDataActive = request()->routeIs('quarterly-data.*', 'pusat.quarterly-template.*', 'pusat.quarterly-submissions.*');
             @endphp
             <div>

@@ -8,8 +8,8 @@
         <h2 class="text-2xl font-bold tracking-tight">Penelusuran data bulanan</h2>
         <p class="mt-1 text-sm text-slate-500">Pilih satker dan periode untuk melihat data dalam tabel pivot.</p>
     </div>
-    @if(auth()->user()->role === 'pusat')
-        <a href="{{ route('pusat.monthly-template.index') }}" class="btn-secondary min-h-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ocean-500 focus-visible:ring-offset-2">Template dan unggah data</a>
+    @if(in_array(auth()->user()->role, ['admin', 'pusat'], true))
+        <a href="{{ route(auth()->user()->role.'.monthly-template.index') }}" class="btn-secondary min-h-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ocean-500 focus-visible:ring-offset-2">Template dan unggah data</a>
     @endif
 </div>
 
@@ -177,13 +177,13 @@
         </div>
 
         @if($selectedSheet)
-            <div class="border-b border-slate-200 px-5 py-5">
+            <div class="px-5 py-5">
                 <div class="flex flex-wrap items-center gap-2">
                     <h3 class="font-bold">{{ $selectedSheet->title_row_1 ?: $selectedSheet->sheet_name }}</h3>
                 </div>
                 <p class="mt-1 text-sm text-slate-600">Nilai: {{ $pivot['value_label'] }}@if($pivot['dimensions']) · Kategori: {{ implode(' / ', $pivot['dimensions']) }}@endif</p>
             </div>
-            <div class="overflow-x-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ocean-500" tabindex="0" role="region" aria-label="Tabel data bulanan, dapat digulir horizontal">
+            <x-table-frame label="Tabel data bulanan, dapat digulir horizontal">
                 @php
                     $columnHeaders = array_fill(0, $pivot['column_count'] - 1, []);
                     foreach ($pivot['headers'] as $level => $headers) {
@@ -220,7 +220,7 @@
                         @endforelse
                     </tbody>
                 </table>
-            </div>
+            </x-table-frame>
             @if($pivot['duplicates'])
                 <div class="border-t border-slate-200 px-5 py-4 text-sm">
                     <p class="font-semibold">Data duplikat</p>

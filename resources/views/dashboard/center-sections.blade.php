@@ -4,8 +4,8 @@
 
 <div @class(['space-y-6', 'dashboard-center-tabs' => $isAdmin]) data-dashboard-center-tabs>
     @if($isAdmin)
-        <div class="inline-flex max-w-full overflow-x-auto rounded-xl border border-marine-100 bg-white p-2" role="tablist" aria-label="Pilih pusat data">
-            <div class="flex min-w-max gap-2">
+        <div class="inline-flex max-w-full rounded-xl border border-marine-100 bg-white p-2" role="tablist" aria-label="Pilih pusat data">
+            <div class="flex min-w-0 flex-wrap gap-2">
                 @foreach($dashboardSections as $index => $section)
                     @php
                         $tabId = 'dashboard-tab-'.strtolower($section['satker']->kode);
@@ -34,7 +34,7 @@
                     </div>
                     <a href="{{ route('monthly-data.index', $isAdmin ? ['satker_id' => $satker->id] : []) }}" class="btn-primary min-h-11 shrink-0 focus-visible:ring-offset-2">Manajemen Data Bulanan</a>
                 </div>
-                <div class="overflow-x-auto">
+                <x-table-frame :label="'Riwayat unggah bulanan '.$satker->kode">
                     <table class="data-table">
                         <thead><tr><th>Periode</th><th>Waktu upload</th><th>Status impor</th><th>Baris / progres</th><th>Keterangan</th></tr></thead>
                         <tbody>
@@ -49,14 +49,22 @@
                                     <td class="whitespace-nowrap">{{ $submission->created_at->translatedFormat('d M Y, H:i') }}</td>
                                     <td><span class="{{ $statusClass }}">{{ $statusLabels[$submission->status] ?? str($submission->status)->headline() }}</span></td>
                                     <td class="whitespace-nowrap">@if(in_array($submission->status, ['pending', 'processing'], true)){{ number_format($submission->processed_rows, 0, ',', '.') }} / {{ number_format($submission->total_rows, 0, ',', '.') }} baris ({{ $progress }}%)@else{{ number_format($submission->total_rows, 0, ',', '.') }} baris @endif</td>
-                                    <td class="max-w-sm text-sm text-slate-500">@if($submission->error_message)<span title="{{ $submission->error_message }}">{{ str($submission->error_message)->limit(100) }}</span>@else Belum tersedia @endif</td>
+                                    <td class="max-w-sm text-sm text-slate-500">
+                                        @if($submission->status === 'success')
+                                            Berhasil Import
+                                        @elseif($submission->error_message)
+                                            <span title="{{ $submission->error_message }}">{{ str($submission->error_message)->limit(100) }}</span>
+                                        @else
+                                            Belum tersedia
+                                        @endif
+                                    </td>
                                 </tr>
                             @empty
                                 <tr><td colspan="5" class="py-12 text-center text-slate-500">Belum ada data bulanan yang pernah diunggah.</td></tr>
                             @endforelse
                         </tbody>
                     </table>
-                </div>
+                </x-table-frame>
             </section>
 
             <section class="mt-6 overflow-hidden rounded-xl border border-slate-200 bg-white">
@@ -67,7 +75,7 @@
                     </div>
                     <a href="{{ route('quarterly-data.index', $isAdmin ? ['satker_id' => $satker->id] : []) }}" class="btn-primary min-h-11 shrink-0 focus-visible:ring-offset-2">Manajemen Data Triwulan</a>
                 </div>
-                <div class="overflow-x-auto">
+                <x-table-frame :label="'Riwayat unggah triwulanan '.$satker->kode">
                     <table class="data-table">
                         <thead><tr><th>Nama data</th><th>Periode</th><th>Waktu upload</th><th>Status impor</th><th>Enrichment</th><th>Tautan</th><th>Baris / progres</th><th>Keterangan</th></tr></thead>
                         <tbody>
@@ -103,7 +111,7 @@
                             @endforelse
                         </tbody>
                     </table>
-                </div>
+                </x-table-frame>
             </section>
         </div>
     @endforeach

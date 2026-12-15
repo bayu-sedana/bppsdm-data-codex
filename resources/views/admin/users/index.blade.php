@@ -18,7 +18,7 @@
         <input name="search" value="{{ request('search') }}" class="form-input w-full sm:max-w-md" placeholder="Cari nama atau email...">
         <button class="btn-secondary min-h-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ocean-500 focus-visible:ring-offset-2">Cari</button>
     </form>
-    <div class="overflow-x-auto">
+    <x-table-frame label="Tabel akun pengguna web">
         <table class="data-table">
             <thead><tr><th>Pengguna</th><th>Role</th><th>Satker</th><th>Status</th><th class="text-right">Aksi</th></tr></thead>
             <tbody>
@@ -35,7 +35,7 @@
             @endforelse
             </tbody>
         </table>
-    </div>
+    </x-table-frame>
     @if($users->hasPages())<div class="border-t border-slate-200 p-4">{{ $users->links() }}</div>@endif
 </section>
 @endsection

@@ -30,7 +30,7 @@
         </button>
     </form>
 
-    <div class="overflow-x-auto">
+    <x-table-frame label="Tabel klien outbound API">
         <table class="data-table">
             <thead>
                 <tr>
@@ -70,7 +70,7 @@
                 @endforelse
             </tbody>
         </table>
-    </div>
+    </x-table-frame>
 
     @if($clients->hasPages())
         <div class="border-t border-marine-100 p-4">

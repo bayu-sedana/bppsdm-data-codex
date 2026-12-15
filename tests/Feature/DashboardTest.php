@@ -145,7 +145,7 @@ class DashboardTest extends TestCase
             'uploaded_by' => $otherUploader->id,
         ]);
 
-        $this->actingAs($pusat)->get(route('dashboard'))
+        $pusatResponse = $this->actingAs($pusat)->get(route('dashboard'))
             ->assertOk()
             ->assertSeeInOrder(['11/2031', '10/2030'])
             ->assertDontSeeText('01/2021')
@@ -161,6 +161,19 @@ class DashboardTest extends TestCase
             ->assertSeeText('25 / 100 baris (25%)')
             ->assertSeeText('Kesalahan dashboard bulanan')
             ->assertSeeText('Kesalahan dashboard triwulan');
+
+        $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
+        $adminResponse = $this->actingAs($admin)->get(route('dashboard'))->assertOk();
+
+        foreach ([$pusatResponse, $adminResponse] as $response) {
+            $response->assertSeeTextInOrder([
+                '11/2031', 'Berhasil Import',
+                '10/2030', '25 / 100 baris (25%)', 'Belum tersedia',
+                '09/2029',
+                '08/2028', 'Kesalahan dashboard bulanan',
+                '07/2027',
+            ]);
+        }
     }
 
     public function test_admin_dashboard_shows_each_satker_in_its_own_tab_with_center_sections(): void

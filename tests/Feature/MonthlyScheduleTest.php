@@ -58,7 +58,7 @@ class MonthlyScheduleTest extends TestCase
             ]);
             $this->actingAs($admin)->get(route('admin.monthly-schedule.index'))
                 ->assertOk()
-                ->assertSee('Jendela unggah sedang terbuka.');
+                ->assertSee('Periode unggah sedang terbuka.');
         } finally {
             CarbonImmutable::setTestNow();
         }

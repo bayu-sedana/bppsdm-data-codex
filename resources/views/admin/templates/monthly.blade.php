@@ -53,7 +53,7 @@
         <div><h3 class="font-bold">Template aktif</h3><p class="mt-1 text-sm text-slate-500">Ringkasan hasil ekstraksi terbaru per satker.</p></div>
         <span class="badge-neutral">{{ $templates->count() }} satker</span>
     </div>
-    <div class="overflow-x-auto">
+    <x-table-frame label="Tabel template bulanan aktif">
         <table class="data-table">
             <thead><tr><th>Satker</th><th>Versi</th><th>Sheet</th><th>Kolom data</th><th>Nilai referensi</th><th>Diunggah</th></tr></thead>
             <tbody>
@@ -75,6 +75,6 @@
             @endforelse
             </tbody>
         </table>
-    </div>
+    </x-table-frame>
 </section>
 @endsection

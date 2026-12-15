@@ -30,7 +30,7 @@
     @endforeach
 </section>
 
-<section class="mt-6 grid gap-6 xl:grid-cols-[.7fr_1.3fr]">
+<section class="mt-6 grid gap-6 xl:grid-cols-[minmax(0,.7fr)_minmax(0,1.3fr)]">
     <article class="rounded-2xl border border-marine-100 bg-white p-6 shadow-sm">
         <h3 class="text-lg font-bold text-marine-950">Jalankan ulang enrichment</h3>
         <p class="mt-2 text-sm leading-6 text-slate-600">Hanya NIK berstatus NOT_FOUND dan ERROR yang diproses. NIK FOUND selalu dilewati, dengan batas global 60 permintaan per menit.</p>
@@ -48,7 +48,7 @@
             <h3 class="font-bold text-marine-950">Aktivitas cache terbaru</h3>
             <p class="mt-1 text-sm text-slate-500">Sepuluh NIK yang terakhir diperbarui.</p>
         </div>
-        <div class="overflow-x-auto">
+        <x-table-frame label="Tabel aktivitas cache KUSUKA">
             <table class="data-table">
                 <thead>
                     <tr>
@@ -71,7 +71,7 @@
                     @endforelse
                 </tbody>
             </table>
-        </div>
+        </x-table-frame>
     </article>
 </section>
 @endsection

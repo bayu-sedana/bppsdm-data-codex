@@ -53,7 +53,7 @@
         <div><h3 class="font-bold">Template aktif</h3><p class="mt-1 text-sm text-slate-500">Versi terbaru yang dipakai untuk setiap dataset.</p></div>
         <span class="badge-neutral">{{ $templates->count() }} dataset</span>
     </div>
-    <div class="overflow-x-auto">
+    <x-table-frame label="Tabel template triwulanan aktif">
         <table class="data-table">
             <thead><tr><th>Satker</th><th>Dataset</th><th>Versi</th><th>Nilai referensi</th><th>Diunggah</th></tr></thead>
             <tbody>
@@ -70,6 +70,6 @@
             @endforelse
             </tbody>
         </table>
-    </div>
+    </x-table-frame>
 </section>
 @endsection

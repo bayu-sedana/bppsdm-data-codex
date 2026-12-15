@@ -142,7 +142,7 @@
             </div>
             <a href="{{ route('quarterly-data.export', ['satker_id' => $submission->satker_id, 'tahun' => $submission->tahun, 'triwulan' => $submission->triwulan]) }}" class="btn-primary min-h-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ocean-500 focus-visible:ring-offset-2">Export ke Excel</a>
         </div>
-        <div class="overflow-x-auto">
+        <x-table-frame label="Tabel data triwulanan">
             <table class="data-table">
                 <thead><tr>@foreach($columns as $column)<th class="whitespace-nowrap {{ $column['group'] === 'kusuka' ? 'bg-marine-800 text-white' : '' }}">{{ $column['label'] }}</th>@endforeach</tr></thead>
                 <tbody>
@@ -163,7 +163,7 @@
                     @endforelse
                 </tbody>
             </table>
-        </div>
+        </x-table-frame>
         @if($rows->hasPages())<div class="border-t border-slate-200 px-5 py-4">{{ $rows->links() }}</div>@endif
     </section>
 @elseif($submission)

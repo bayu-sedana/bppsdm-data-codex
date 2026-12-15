@@ -22,7 +22,7 @@
                 <p class="mt-1 text-sm text-slate-500">Data bulanan yang berhasil masuk ke database.</p>
             </div>
 
-            <div class="overflow-x-auto">
+            <x-table-frame :label="'Data bulanan '.$satker->kode">
                 <table class="data-table">
                     <thead>
                         <tr>
@@ -45,7 +45,7 @@
                         @endforelse
                     </tbody>
                 </table>
-            </div>
+            </x-table-frame>
 
             @if($submissions->hasPages())
                 <div class="border-t border-slate-200 px-4 py-4 sm:px-5">{{ $submissions->links() }}</div>

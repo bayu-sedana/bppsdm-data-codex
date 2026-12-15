@@ -9,6 +9,7 @@ use App\Models\MonthlyTemplate;
 use App\Models\Satker;
 use App\Models\User;
 use App\Services\MonthlyTemplateImporter;
+use App\Services\MonthlyUploadWindowService;
 use App\Services\SpreadsheetWorkbookLoader;
 use App\Services\WilayahValidatorService;
 use Carbon\CarbonImmutable;
@@ -292,10 +293,14 @@ class MonthlyImportTest extends TestCase
     {
         Queue::fake();
         $file = $this->makeWorkbook([['JAWA BARAT', 'KOTA BANDUNG', '10']]);
+        $otherSatker = Satker::query()->create(['kode' => 'PUSDIK', 'nama' => 'Pusat Pendidikan']);
 
         try {
-            CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-10-10 09:00:00', config('app.timezone')));
+            CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-10-15 23:59:59', config('app.timezone')));
             $response = $this->actingAs($this->pusat)->post(route('pusat.monthly-submissions.store'), [
+                'satker_id' => $otherSatker->id,
+                'tahun' => 2025,
+                'bulan' => 8,
                 'file' => UploadedFile::fake()->createWithContent('data.xlsx', file_get_contents($file)),
             ]);
 
@@ -305,14 +310,122 @@ class MonthlyImportTest extends TestCase
             ]);
             Queue::assertPushedOn('excel-imports', ImportMonthlyExcelJob::class);
 
-            CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-10-20 09:00:00', config('app.timezone')));
-            $this->actingAs($this->pusat)->post(route('pusat.monthly-submissions.store'), [
+            CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-10-18 23:59:59', config('app.timezone')));
+            $this->post(route('pusat.monthly-submissions.store'), [
                 'file' => UploadedFile::fake()->createWithContent('data-late.xlsx', file_get_contents($file)),
             ])->assertForbidden();
-            $this->assertDatabaseCount('monthly_submissions', 1);
+
+            $window = app(MonthlyUploadWindowService::class);
+            $window->extend($window->period(2026, 10), $this->admin);
+            $this->post(route('pusat.monthly-submissions.store'), [
+                'file' => UploadedFile::fake()->createWithContent('data-extended.xlsx', file_get_contents($file)),
+            ])->assertRedirect(route('pusat.monthly-template.index'));
+
+            CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-10-19 00:00:00', config('app.timezone')));
+            $this->post(route('pusat.monthly-submissions.store'), [
+                'file' => UploadedFile::fake()->createWithContent('data-late.xlsx', file_get_contents($file)),
+            ])->assertForbidden();
+            $this->assertDatabaseCount('monthly_submissions', 2);
         } finally {
             CarbonImmutable::setTestNow();
             @unlink($file);
+        }
+    }
+
+    public function test_admin_can_update_current_and_past_months_after_the_pusat_deadline(): void
+    {
+        $this->assertNull($this->admin->satker_id);
+        $original = $this->runImport([['JAWA BARAT', 'KOTA BANDUNG', '10']]);
+        $valid = $this->makeWorkbook([['JAWA BARAT', 'KOTA BANDUNG', '99']]);
+        $invalid = $this->makeWorkbook([['WILAYAH SALAH', 'KOTA BANDUNG', '88']]);
+        $history = ['satker_id' => $this->satker->id, 'tahun' => 2026, 'bulan' => 10];
+        $current = array_replace($history, ['bulan' => 11]);
+        $index = route('admin.monthly-template.index', $history);
+        $store = route('admin.monthly-submissions.store');
+        $workingPath = null;
+
+        try {
+            CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-11-20 09:00:00', config('app.timezone')));
+            $this->actingAs($this->admin)->get(route('monthly-data.index'))
+                ->assertSee(route('admin.monthly-template.index'));
+            $this->get(route('admin.monthly-template.index'))
+                ->assertSeeText('Pilih satker dan periode')->assertDontSeeText('Kirim ke antrean impor');
+            $this->get($index)
+                ->assertSeeText('Tujuan unggah PUSLUH')
+                ->assertSeeText('Kirim ke antrean impor')
+                ->assertSee('href="'.e($index).'"', false);
+            $this->post($store, $history)->assertRedirect($index)->assertSessionHasErrors('file');
+
+            $this->post($store, $current + [
+                'file' => UploadedFile::fake()->createWithContent('current.xlsx', file_get_contents($valid)),
+            ])->assertRedirect(route('admin.monthly-template.index', $current));
+            $currentSubmission = MonthlySubmission::query()->where($current)->sole();
+            $this->assertSame('success', $currentSubmission->status);
+
+            $this->post($store, $history + [
+                'file' => UploadedFile::fake()->createWithContent('past.xlsx', file_get_contents($invalid)),
+            ])->assertRedirect($index);
+            $failed = MonthlySubmission::query()->where($history)->where('status', 'failed')->sole();
+            $this->assertSame('success', $original->fresh()->status);
+            $this->assertSame($this->admin->id, $failed->uploaded_by);
+            $workingUrl = route('admin.monthly-submissions.working-file', $failed);
+            $this->get($index)->assertSee($workingUrl);
+            $this->get(route('admin.monthly-template.index', $current))->assertDontSee($workingUrl);
+            $working = $this->get($workingUrl)->assertDownload('PRADATA-MQ-KERJA-PUSLUH-2026-10.xlsx');
+            $workingPath = $working->baseResponse->getFile()->getPathname();
+
+            $this->post($store, $history + [
+                'file' => UploadedFile::fake()->createWithContent('past-corrected.xlsx', file_get_contents($valid)),
+            ])->assertRedirect($index);
+            $updated = MonthlySubmission::query()->where($history)->where('status', 'success')->sole();
+            $this->assertSame($this->admin->id, $updated->uploaded_by);
+            $this->assertStringStartsWith('monthly-uploads/PUSLUH/2026-10/', $updated->file_path);
+            $this->assertSame('99', $updated->rows()->sole()->cells()->where('cell_value', '99')->sole()->cell_value);
+            $this->assertModelMissing($original);
+            $this->assertModelExists($currentSubmission);
+            $this->assertDatabaseCount('monthly_periods', 0);
+
+            $viewer = User::factory()->create(['role' => 'viewer', 'is_active' => true]);
+            foreach ([$this->pusat, $viewer] as $user) {
+                $this->actingAs($user)->get($index)->assertForbidden();
+                $this->get(route('admin.monthly-template.download', $history))->assertForbidden();
+                $this->post($store, $history)->assertForbidden();
+                $this->get($workingUrl)->assertForbidden();
+            }
+        } finally {
+            CarbonImmutable::setTestNow();
+            @unlink($valid);
+            @unlink($invalid);
+            if ($workingPath) {
+                @unlink($workingPath);
+            }
+        }
+    }
+
+    public function test_admin_monthly_routes_validate_the_satker_and_period(): void
+    {
+        CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-10-20', config('app.timezone')));
+
+        try {
+            $this->actingAs($this->admin);
+            $store = route('admin.monthly-submissions.store');
+            $index = route('admin.monthly-template.index');
+            $download = route('admin.monthly-template.download');
+            $future = ['satker_id' => $this->satker->id, 'tahun' => 2026, 'bulan' => 11];
+
+            $this->get(route('admin.monthly-template.index', $future))
+                ->assertRedirect($index)->assertSessionHasErrors(['bulan' => 'Pilih bulan berjalan atau bulan sebelumnya.']);
+            $this->followingRedirects()->get(route('admin.monthly-template.index', $future))
+                ->assertSeeText('Pilih bulan berjalan atau bulan sebelumnya.');
+            $this->getJson($download)->assertUnprocessable()->assertJsonValidationErrors(['satker_id', 'tahun', 'bulan']);
+            $this->getJson(route('admin.monthly-template.download', $future))
+                ->assertUnprocessable()->assertJsonValidationErrors('bulan');
+            $this->postJson($store, $future)->assertUnprocessable()->assertJsonValidationErrors('bulan');
+            $this->postJson($store, ['satker_id' => 999999, 'tahun' => 1999, 'bulan' => 13])
+                ->assertUnprocessable()->assertJsonValidationErrors(['satker_id', 'tahun', 'bulan']);
+            $this->assertDatabaseCount('monthly_submissions', 0);
+        } finally {
+            CarbonImmutable::setTestNow();
         }
     }
 

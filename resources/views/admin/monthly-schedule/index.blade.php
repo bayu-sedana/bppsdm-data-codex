@@ -5,7 +5,7 @@
 @section('content')
 <div class="mb-6">
     <h2 class="text-2xl font-bold tracking-tight">Periode unggah bulanan</h2>
-    <p class="mt-1 text-sm text-slate-500">Pantau batas unggah bulan berjalan dan aktifkan perpanjangan tiga hari bila diperlukan.</p>
+    <p class="mt-1 text-sm text-slate-600">Pantau batas unggah akun Pusat dan aktifkan perpanjangan tiga hari bila diperlukan.</p>
 </div>
 
 <section class="grid gap-4 sm:grid-cols-3">
