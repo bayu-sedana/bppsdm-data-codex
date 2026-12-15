@@ -1,6 +1,6 @@
 @extends('layouts.app')
 @section('title', 'Klien API')
-@section('page-title', 'Manajemen Akses')
+@section('page-title', 'Klien API')
 
 @section('content')
 <div class="mb-6 flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
@@ -10,15 +10,6 @@
     </div>
     <a href="{{ route('admin.api-clients.create') }}" class="btn-primary min-h-11 cursor-pointer px-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ocean-500 focus-visible:ring-offset-2">
         Tambah klien API
-    </a>
-</div>
-
-<div class="mb-5 inline-flex rounded-xl border border-marine-100 bg-white p-1 shadow-sm">
-    <a href="{{ route('admin.users.index') }}" class="inline-flex min-h-11 items-center rounded-lg px-4 text-sm font-semibold text-slate-600 transition hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ocean-500 focus-visible:ring-offset-2">
-        Pengguna web
-    </a>
-    <a href="{{ route('admin.api-clients.index') }}" class="inline-flex min-h-11 items-center rounded-lg bg-ocean-700 px-4 text-sm font-bold text-white transition hover:bg-ocean-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ocean-500 focus-visible:ring-offset-2">
-        Klien API
     </a>
 </div>
 

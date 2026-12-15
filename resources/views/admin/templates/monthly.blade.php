@@ -1,17 +1,12 @@
 @extends('layouts.app')
-@section('title', 'Template Bulanan')
-@section('page-title', 'Template Data')
+@section('title', 'Template Data Bulanan')
+@section('page-title', 'Template Data Bulanan')
 
 @section('content')
 <div class="mb-6">
     <h2 class="text-2xl font-bold tracking-tight">Template Excel bulanan</h2>
     <p class="mt-1 text-sm text-slate-500">Kelola struktur kolom dan referensi validasi untuk setiap satker.</p>
 </div>
-
-<nav class="mb-6 flex flex-wrap gap-2" aria-label="Jenis template">
-    <a href="{{ route('admin.templates.monthly.index') }}" class="btn-primary min-h-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ocean-500 focus-visible:ring-offset-2">Bulanan</a>
-    <a href="{{ route('admin.templates.quarterly.index') }}" class="btn-secondary min-h-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ocean-500 focus-visible:ring-offset-2">Triwulanan</a>
-</nav>
 
 <section>
     <form method="POST" action="{{ route('admin.templates.monthly.store') }}" enctype="multipart/form-data" class="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8">

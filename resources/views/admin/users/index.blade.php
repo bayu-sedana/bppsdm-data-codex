@@ -1,16 +1,11 @@
 @extends('layouts.app')
 @section('title', 'Pengguna')
-@section('page-title', 'Manajemen Akses')
+@section('page-title', 'Pengguna')
 
 @section('content')
 <div class="mb-6 flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
     <div><h2 class="text-2xl font-bold tracking-tight">Akun pengguna web</h2><p class="mt-1 text-sm text-slate-500">Kelola akses Admin, Pusat, dan Viewer.</p></div>
     <a href="{{ route('admin.users.create') }}" class="btn-primary min-h-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ocean-500 focus-visible:ring-offset-2">Tambah pengguna</a>
-</div>
-
-<div class="mb-5 inline-flex rounded-xl border border-slate-200 bg-white p-1">
-    <a href="{{ route('admin.users.index') }}" class="rounded-lg bg-ocean-700 px-4 py-2 text-sm font-bold text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ocean-500 focus-visible:ring-offset-2">Pengguna web</a>
-    <a href="{{ route('admin.api-clients.index') }}" class="rounded-lg px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ocean-500 focus-visible:ring-offset-2">Klien API</a>
 </div>
 
 <section class="overflow-hidden rounded-xl border border-slate-200 bg-white">

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\ApiClient;
 use App\Models\Satker;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -50,10 +51,10 @@ class SidebarNavigationTest extends TestCase
         $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
         $pages = [
             route('admin.users.index') => route('admin.users.index'),
-            route('admin.api-clients.index') => route('admin.users.index'),
+            route('admin.api-clients.index') => route('admin.api-clients.index'),
             route('admin.wilayah.index') => route('admin.wilayah.index'),
             route('admin.templates.monthly.index') => route('admin.templates.monthly.index'),
-            route('admin.templates.quarterly.index') => route('admin.templates.monthly.index'),
+            route('admin.templates.quarterly.index') => route('admin.templates.quarterly.index'),
             route('admin.monthly-schedule.index') => route('admin.monthly-schedule.index'),
             route('admin.kusuka-enrichment.index') => route('admin.kusuka-enrichment.index'),
         ];
@@ -62,6 +63,52 @@ class SidebarNavigationTest extends TestCase
             $response = $this->actingAs($admin)->get($url)->assertOk();
 
             $this->assertActiveSidebarLink($response, $activeMenuUrl);
+        }
+    }
+
+    public function test_template_pages_use_separate_sidebar_links_without_tabs(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
+        $monthlyIndex = route('admin.templates.monthly.index');
+        $quarterlyIndex = route('admin.templates.quarterly.index');
+
+        foreach ([$monthlyIndex, $quarterlyIndex] as $index) {
+            $response = $this->actingAs($admin)->get($index)
+                ->assertOk()
+                ->assertSeeText('Template Data Bulanan')
+                ->assertSeeText('Template Data Triwulan')
+                ->assertDontSee('aria-label="Jenis template"', false);
+
+            $this->assertSame(1, substr_count($response->getContent(), 'href="'.$monthlyIndex.'"'));
+            $this->assertSame(1, substr_count($response->getContent(), 'href="'.$quarterlyIndex.'"'));
+        }
+    }
+
+    public function test_account_modules_use_separate_sidebar_links_on_lists_and_forms(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
+        $client = ApiClient::query()->create([
+            'client_name' => 'Sistem uji',
+            'username' => 'sistem_uji',
+            'password' => 'password-uji',
+        ]);
+        $usersIndex = route('admin.users.index');
+        $clientsIndex = route('admin.api-clients.index');
+        $this->actingAs($admin);
+
+        foreach ([$usersIndex, $clientsIndex] as $index) {
+            $response = $this->get($index)->assertOk()->assertDontSeeText('Manajemen Akses');
+            $this->assertSame(1, substr_count($response->getContent(), 'href="'.$usersIndex.'"'));
+            $this->assertSame(1, substr_count($response->getContent(), 'href="'.$clientsIndex.'"'));
+        }
+
+        foreach ([
+            route('admin.users.create') => $usersIndex,
+            route('admin.users.edit', $admin) => $usersIndex,
+            route('admin.api-clients.create') => $clientsIndex,
+            route('admin.api-clients.edit', $client) => $clientsIndex,
+        ] as $url => $index) {
+            $this->assertActiveSidebarLink($this->get($url)->assertOk(), $index);
         }
     }
 

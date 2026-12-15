@@ -80,12 +80,17 @@ class AuthenticationAndRoleTest extends TestCase
 
         $this->actingAs($admin)->get('/dashboard')
             ->assertOk()
-            ->assertSeeText('Pengguna & Klien API')
+            ->assertSeeText('Pengguna')
+            ->assertSeeText('Klien API')
+            ->assertSee('href="'.route('admin.users.index').'"', false)
+            ->assertSee('href="'.route('admin.api-clients.index').'"', false)
+            ->assertDontSeeText('Pengguna & Klien API')
             ->assertSeeText('Data Triwulanan');
 
         $this->actingAs($viewer)->get('/dashboard')
             ->assertOk()
-            ->assertDontSeeText('Pengguna & Klien API')
+            ->assertDontSee('href="'.route('admin.users.index').'"', false)
+            ->assertDontSee('href="'.route('admin.api-clients.index').'"', false)
             ->assertDontSeeText('Data Triwulanan');
     }
 
@@ -104,6 +109,8 @@ class AuthenticationAndRoleTest extends TestCase
             ->assertSeeText('Manajemen Data Triwulan')
             ->assertSee(route('monthly-data.index'))
             ->assertSee(route('quarterly-data.index'))
+            ->assertDontSee('href="'.route('admin.users.index').'"', false)
+            ->assertDontSee('href="'.route('admin.api-clients.index').'"', false)
             ->assertDontSeeText('Alur kerja utama')
             ->assertDontSeeText('Unggah Data');
 
