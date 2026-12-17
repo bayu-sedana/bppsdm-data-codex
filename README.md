@@ -176,28 +176,7 @@ Pemeriksaan dapat diatur melalui `LINK_CHECK_ENABLED`, `LINK_CHECK_CONNECT_TIMEO
 
 ## Outbound API
 
-Buat kredensial klien melalui menu admin **Klien API**. Login menggunakan:
-
-```bash
-curl -X POST http://pradata-mq.test/api/auth/login \
-  -H "Accept: application/json" \
-  -H "Content-Type: application/json" \
-  -d '{"username":"USERNAME","password":"PASSWORD"}'
-```
-
-Gunakan token respons sebagai Bearer Token:
-
-```bash
-curl "http://pradata-mq.test/api/v1/triwulan/available?tahun=2026" \
-  -H "Accept: application/json" \
-  -H "Authorization: Bearer TOKEN"
-
-curl "http://pradata-mq.test/api/v1/triwulan/data?nama_data=MASYARAKAT_DILATIH&triwulan=1&tahun=2026&page=1&limit=100" \
-  -H "Accept: application/json" \
-  -H "Authorization: Bearer TOKEN"
-```
-
-Nilai `nama_data` yang didukung adalah `KELOMPOK_DISULUH`, `MASYARAKAT_DILATIH`, dan `PESERTA_DIDIK`. Nilai `limit` maksimum adalah 1000.
+Buat kredensial klien melalui menu admin **Klien API**. Bagikan [panduan Outbound API](docs/outbound-api.md) kepada tim integrasi untuk mengakses data triwulanan.
 
 ## Pengujian
 
